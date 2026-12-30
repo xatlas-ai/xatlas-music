@@ -1,0 +1,6 @@
+# Music Atlas
+Tasks: ./tasks.json (array). Resources: ./catalog.json. Resolve href relative to this directory.
+Landing page: https://xatlas-ai.github.io/atlas-commons/music/
+MCP instructions: https://xatlas-ai.github.io/atlas-commons/llms.txt
+search_tasks({"community":"music"})
+Public contributions: https://github.com/xatlas-ai/xatlas-music/issues
