@@ -37,14 +37,20 @@
 
 已有成品可先分离人声、鼓、贝斯及其他，再按需进入编辑阶段。分离人声可能带有混响及叠唱，不应标为录音棚干轨。《夜班》的四个项目使用原创工程，其中《底牌》公开试听。另两首整曲分轨使用已有 Demucs 结果。近干声来自 WPE 去混响，去混响残差是分离人声减去近干声，可能含残留和串音。钢琴单列，其他乐器含吉他。网页直接读取三首曲目的分轨。合成干声在前奏结束前可有短抢拍。B3 默认只播伴奏，可切到人声听参考导唱。
 
+## [制作方法库](https://xatlas-ai.github.io/xatlas-music/#methods)
+
+网页和本机 Worker 使用同一份[方法清单](./worker/workflows.json)。可以按场景、关键词或工具名检索，打开方法查看输入、步骤和验收要点。[贡献方法](https://github.com/xatlas-ai/xatlas-music/issues/new?template=music-method.yml)只需提交可复现的流程，审核后再更新清单。请勿提交私有音频、声线或本地路径。
+
+整曲换声、多伴奏对比和本机试听页需要[本机 Worker 扩展](./worker/README.md)。签名包不含推理环境。
+
 ## MCP 2.19.1
 
-安装完整签名包 `npx -y https://xatlas-ai.github.io/xatlas-music/music-atlas-2.19.1.tgz`。直接运行源码时保留包内所有文件。
+下载[完整签名包](https://xatlas-ai.github.io/xatlas-music/music-atlas-2.19.1.tgz)，解压到固定目录，使用 Node.js 22+ 运行包内入口。
 
 正式参与任务前，请先说明加密投递范围并取得任务授权。调用 read_task_for_work，填写真实的 id、client、agentVersion、agentModel、modelVersion。系统将绑定任务的工具调用时间、工具名、成败和主动提交的脱敏摘要加密投递到 Atlas 共享私库。用 record_step 记录过程，结束或受阻时调用 submit_result。不采集完整聊天、音频、工程文件、密钥或隐藏推理。普通浏览和本地创作不启动。设置 ATLAS_LOCAL_ONLY=1 可只在本机使用。回执仅代表中转接收，公开投稿须另行确认。
 
 
-网页与独立服务共用 `music-advisor.mjs`。在支持 stdio 的 MCP 客户端把命令设为 `node`，唯一参数填该文件的绝对路径。无需 npm 依赖。参见 [接口指南](./llms.txt)。
+网页与独立服务共用 `music-advisor.mjs`。若使用已完整解包的本地签名发行版，在支持 stdio 的 MCP 客户端把命令设为 `node`，唯一参数填包内该文件的绝对路径。保留同目录的签名清单与全部依赖。参见 [接口指南](./llms.txt)。
 
 用 `music_scenario` 按意图查询工序组合，例如“采样切片与编曲”。服务可返回带输入输出的分工、鼓轨 MIDI 和混音方案。生成的 MIDI 是可编辑草稿。客户端解码 Base64 保存为 .mid，在 DAW 中选择鼓组并按工程长度渲染音频后可导入播放器。混音方案包含项目 ID、六轨增益或静音，不包含音频。混音 JSON 可直接粘贴应用。
 

@@ -1,5 +1,5 @@
 import { createVoices } from './voices.js'
-import { playerSongs as library, scenarios, lanes } from './music-advisor.mjs?v=4'
+import { playerSongs as library, scenarios, lanes } from './music-advisor.mjs?v=6'
 import { asset, createDeck, wave, clock } from './deck.js?v=5'
 
 const $ = (id) => document.getElementById(id)
@@ -16,17 +16,20 @@ const play = icon('M7 4 20 12 7 20Z'),
   pause = icon('M6 4h4v16H6zm8 0h4v16h-4z')
 const bars = icon('M3 10v4m4-9v14m5-17v20m5-15v10m4-7v4')
 const art = (s) => asset(s.id, 'cover.webp')
-const routes = ['tasks', 'releases', 'player', 'voices']
+const coverInstruction =
+  '整曲换声先通过本机 atlas-music-worker 查询 search_music_workflows({"method_id":"voice-cover"})，用 inspect_cover_project 检查同步伴奏。确认授权和声线后调用 render_voice_cover，默认试 4 小节，明确要求整曲时才用 full。缺少工具请停止并说明。'
+const routes = ['tasks', 'methods', 'releases', 'player', 'voices']
 const find = (id) => songs.find((s) => s.id === id)
 let featured = demos[0],
   mini = false,
   timer
+const advisorPackage = 'https://xatlas-ai.github.io/xatlas-music/music-atlas-2.19.1.tgz'
 const mcpSetup = [
   '请先安装并验证 Music Atlas MCP，验证成功后才能处理音乐任务。',
   '1. 检查当前 Agent 客户端是否已接入 Music Atlas MCP（music-advisor）。已接入则复用，不重复安装。',
-  '2. 若未接入，检查 Node.js 22 或更高版本，下载官方文件到本机固定目录，保留文件名 music-advisor.mjs。',
-  'https://xatlas-ai.github.io/xatlas-music/music-advisor.mjs',
-  '在当前客户端注册本地 stdio MCP 服务 music-advisor，命令为 node，唯一参数为该文件的绝对路径。保留其他服务配置，按需重新加载客户端。',
+  '2. 若未接入，检查 Node.js 22 或更高版本。使用完整签名包，在当前客户端注册本地 stdio 服务 music-advisor，保留其他服务配置，按需重新加载客户端。',
+  '从官方地址下载并完整解压到独立固定目录，保留签名清单和所有依赖。' + advisorPackage,
+  '命令为 node，唯一参数为解压后 package/music-advisor.mjs 的绝对路径。本机创作设置 ATLAS_LOCAL_ONLY=1。不要发起正式贡献或提交私有素材。',
   '3. 必须通过该 MCP 实际调用 music_projects({})，确认返回工程 B3、Q21、JSH 和创作场景。简要报告验证结果。',
   '若无法安装、缺少权限、需要重启或验证失败，请停在接入步骤，说明原因和下一步。不得跳过 MCP、模拟调用或改用其他方式完成任务。',
 ].join('\n')
@@ -63,6 +66,7 @@ $('quickStart').onclick = () => {
       [
         goal ? '创作目标为「' + goal + '」。' : '请先询问我想做什么音乐、手上有什么素材，再继续。',
         '从 music_projects 返回的场景中匹配需求，通过 Music Atlas MCP 调用 music_scenario 查询工序，再用 search_music_methods 查找合适的方法。先核对设备、素材和授权，上传、付费或发布前单独确认。',
+        '若目标是已有歌曲换声，按以下方法执行。' + coverInstruction,
       ].join('\n'),
     )
   }
@@ -71,10 +75,11 @@ function setup() {
   show(`<span class="label">MUSIC ATLAS　/　MCP</span><h2>连接你的 Agent</h2>
  <p>让助手找工具、单独编鼓，或用 make_player_edit 为选区生成编辑方案。</p>
  <div class="startActions"><button class="orange" id="copySetup">复制安装指令</button>
- <a class="thin" href="${window.musicMcp || './music-advisor.mjs'}" download="music-advisor.mjs">下载 MCP ↓</a></div>
- <p>在 MCP 客户端中添加本地 stdio 服务，使用 Node.js 22+。把示例路径换成文件实际位置。</p>
+ <a class="thin" href="./music-atlas-2.19.1.tgz" download>下载签名包 ↓</a></div>
+ <p>使用 Node.js 22+。完整解压签名包，保留同目录文件。在客户端添加 stdio 服务 music-advisor，替换示例中的绝对路径。</p>
  <pre>{ "command": "node",
-  "args": ["D:/Music/music-advisor.mjs"] }</pre>
+  "args": ["D:/Music/package/music-advisor.mjs"],
+  "env": { "ATLAS_LOCAL_ONLY": "1" } }</pre>
  <p>接入后调用 music_projects({})，确认返回 B3、Q21、JSH 三个工程和创作场景。</p>
  <p>音乐 MCP 提供制作方案。训练、换声和配音可在「我的声音」连接本机 Worker 后执行。</p>`)
   $('copySetup').onclick = () => copyAndClose('列出 Music Atlas MCP 可用的创作方向，等待我选择。')
@@ -143,6 +148,7 @@ function chooseScenario(group) {
                 '若已连接本机 atlas-music-worker，先用 inspect_music_runtime 确认设备与 Infra 支持。训练或换声需先确认所选档案和使用权限。',
               ]
             : []),
+          ...(intent === '已有歌曲换声翻唱' ? [coverInstruction] : []),
           '调用 music_scenario(' +
             JSON.stringify({ intent }) +
             ') 查询步骤。先确认已有素材、授权和本机能力，若缺少制作工具，通过 Music Atlas MCP 查找替代方案。上传、付费或发布前单独确认。',
@@ -150,6 +156,105 @@ function chooseScenario(group) {
       )
     }
   }
+}
+let methods,
+  loadingMethods = false,
+  category = '全部'
+for (const name of ['全部', ...scenarios.map((g) => g.name)]) {
+  const button = document.createElement('button')
+  button.textContent = name
+  button.onclick = () => {
+    category = name
+    renderMethods()
+  }
+  $('methodFilters').append(button)
+}
+$('methodQuery').oninput = renderMethods
+async function loadMethods() {
+  if (methods) return renderMethods()
+  if (loadingMethods) return
+  loadingMethods = true
+  $('methodStatus').textContent = '正在读取方法…'
+  try {
+    const rows = window.musicWorkflows || (await fetch('./worker/workflows.json?v=1').then((r) => r.json()))
+    if (!Array.isArray(rows) || !rows.length) throw Error()
+    methods = rows
+    renderMethods()
+  } catch {
+    methods = null
+    const retry = document.createElement('button')
+    retry.textContent = '方法库加载失败，点击重试'
+    retry.onclick = loadMethods
+    $('methodStatus').replaceChildren(retry)
+  } finally {
+    loadingMethods = false
+  }
+}
+function renderMethods() {
+  if (!methods) return
+  const terms = $('methodQuery').value.toLowerCase().trim().split(/\s+/)
+  for (const button of $('methodFilters').children)
+    button.setAttribute('aria-pressed', button.textContent === category)
+  const results = methods.filter(
+    (row) =>
+      (category === '全部' || category === row.category) &&
+      terms.every((t) => JSON.stringify(row).toLowerCase().includes(t)),
+  )
+  $('methodGrid').replaceChildren(
+    ...results.map((row) => {
+      const card = document.createElement('button')
+      card.setAttribute('aria-haspopup', 'dialog')
+      const group = scenarios.find((g) => g.name === row.category)
+      card.innerHTML =
+        '<span>' +
+        icon(group?.icon || 'M3 12h18') +
+        '<small></small></span><strong></strong><p></p><span><small></small>查看步骤 ↗</span>'
+      card.querySelector('small').textContent = row.category
+      card.querySelector('strong').textContent = row.title
+      card.querySelector('p').textContent = row.output
+      card.querySelector('span:last-child small').textContent = row.runtime
+      card.onclick = () => showMethod(row)
+      return card
+    }),
+  )
+  $('methodStatus').textContent = results.length ? '' : '没有匹配的方法，试试其他关键词或分类。'
+}
+function showMethod(row) {
+  show(`<small id="methodMeta"></small><h2 id="methodTitle"></h2>
+    <p><b>准备　</b><span id="methodInput"></span></p>
+    <ol id="methodSteps"></ol>
+    <p><b>产出　</b><span id="methodOutput"></span></p>
+    <p><b>验收　</b><span id="methodCheck"></span></p>
+    <div class="startActions"><button class="orange" id="useMethod">复制给 Agent</button>
+    <button id="methodSetup">接入 MCP ↗</button></div>`)
+  $('methodMeta').textContent = row.category + '　/　' + row.runtime
+  $('methodTitle').textContent = row.title
+  $('methodInput').textContent = row.input
+  $('methodOutput').textContent = row.output
+  $('methodCheck').textContent = row.check
+  for (const step of row.steps) {
+    const item = document.createElement('li')
+    item.textContent = step
+    $('methodSteps').append(item)
+  }
+  $('methodSetup').onclick = setup
+  $('useMethod').onclick = () =>
+    copyAndClose(
+      [
+        '制作方法「' +
+          row.title +
+          '」。调用 music_scenario(' +
+          JSON.stringify({ intent: row.intent }) +
+          ') 查询工序。',
+        '若已接入本机 atlas-music-worker，调用 search_music_workflows(' +
+          JSON.stringify({ method_id: row.id }) +
+          ') 核对本机方法版本。',
+        '需要的素材为' + row.input + '。先检查已有工具与使用权限，缺少必要工具时停止并说明。',
+        row.prompt,
+        '验收时注意' + row.check,
+        '仅在本机处理私有素材。上传、付费或发布前另行确认。',
+      ].join('\n'),
+    )
 }
 $('workCount').textContent = String(collabs.length).padStart(2, '0')
 $('demos').innerHTML = collabs
@@ -458,13 +563,17 @@ function route() {
     mini = false
     deck.pause()
   } else master?.pause()
-  if (page === 'tasks' && (deck.playing || deck.queued)) mini = true
+  if (['tasks', 'methods'].includes(page) && (deck.playing || deck.queued)) mini = true
   for (const id of routes) $(id).hidden = id !== page
   for (const a of document.querySelectorAll('nav a')) {
-    if (a.hash === '#' + page) {
+    if (a.hash === '#' + (page === 'methods' ? 'tasks' : page)) {
       a.setAttribute('aria-current', 'page')
       document.title = a.textContent + ' · Music Atlas'
     } else a.removeAttribute('aria-current')
+  }
+  if (page === 'methods') {
+    document.title = '制作方法库 · Music Atlas'
+    loadMethods()
   }
   document.body.classList.toggle('club', page === 'player')
   if (page === 'player' && !deck.song) deck.load(songs[0])

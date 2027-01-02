@@ -1,0 +1,41 @@
+name: 贡献音乐制作方法
+description: 分享可复现的 Agent 音乐制作流程，审核后收录至制作方法库。
+title: "[制作方法] "
+body:
+  - type: markdown
+    attributes:
+      value: 这里的内容会公开。请只提交通用方法，勿附录音、模型、凭证、私人路径或个人信息。
+  - type: dropdown
+    id: category
+    attributes:
+      label: 创作方向
+      options:
+        - 词曲创作
+        - Beat 制作
+        - 人声制作
+        - 分轨练习
+        - 改编与配乐
+        - 混音与母带
+    validations:
+      required: true
+  - type: textarea
+    id: inputs
+    attributes:
+      label: 想解决的问题与需要的素材
+      description: 写明素材类型、授权要求和已有条件。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 工具、版本与复现步骤
+      description: 哪些步骤由 Agent 完成？哪些需要本机 Worker、其他软件或付费服务？
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 产出与验收
+      description: 简述实测环境、检查方法、已知限制以及尚未验证的步骤。
+    validations:
+      required: true

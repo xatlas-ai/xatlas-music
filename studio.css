@@ -2662,3 +2662,139 @@ main > section {
     display: none;
   }
 }
+
+#methods .line {
+  color: var(--dim);
+  font-weight: 550;
+}
+.methodBar,
+#methodFilters,
+#methodGrid span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.methodBar {
+  justify-content: space-between;
+  margin: 26px 0 18px;
+  flex-wrap: wrap;
+}
+#methodQuery {
+  border: 1px solid var(--line);
+  background: white;
+  padding: 11px 16px;
+  border-radius: 12px;
+  width: min(100%, 330px);
+}
+#methodFilters {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+#methodFilters button {
+  border-radius: 20px;
+  padding: 8px 16px;
+  font-weight: 550;
+}
+#methodFilters [aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+#methodGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+#methodGrid button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  padding: 23px 24px;
+  background: white;
+  border-radius: 17px;
+  border: 1px solid var(--line);
+}
+#methodGrid button:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+#methodGrid svg {
+  color: var(--accent);
+  width: 21px;
+  height: 21px;
+}
+#methodGrid small {
+  font-size: 13px;
+}
+#methodGrid strong {
+  font-size: 19px;
+  letter-spacing: -0.35px;
+  margin: 18px 0 6px;
+}
+#methodGrid p,
+#methodStatus {
+  color: var(--dim);
+}
+#methodGrid p {
+  margin-bottom: 24px;
+}
+#methodGrid span:last-child {
+  margin-top: auto;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 550;
+}
+#methodGrid span:last-child small {
+  background: #f4f4f7;
+  padding: 4px 9px;
+  border-radius: 7px;
+  color: #51505f;
+}
+#methodSteps {
+  padding: 15px 16px 15px 35px;
+  background: #f6f6fa;
+  border-radius: 10px;
+  line-height: 1.65;
+}
+#methodSteps li + li {
+  margin-top: 9px;
+}
+#methodSteps li::marker {
+  font-weight: 600;
+  color: #be401b;
+}
+#useMethod,
+#methodSetup {
+  margin-top: 9px;
+}
+@media (max-width: 960px) {
+  #methodGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .methodBar {
+    margin: 18px 0 12px;
+  }
+  #methodGrid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  #methodGrid button {
+    padding: 17px 19px;
+  }
+  #methodGrid strong {
+    margin-top: 12px;
+  }
+  #methodGrid p {
+    margin-bottom: 16px;
+  }
+  #methodFilters button {
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+  #methodQuery {
+    width: 100%;
+  }
+}

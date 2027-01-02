@@ -7,8 +7,8 @@
     <title>音乐共创 · Music Atlas</title>
     <link rel="icon" href="data:," />
     <link rel="alternate" href="./llms.txt" type="text/plain" />
-    <link rel="stylesheet" href="./studio.css?v=5" />
-    <script type="module" src="./studio.js?v=5"></script>
+    <link rel="stylesheet" href="./studio.css?v=6" />
+    <script type="module" src="./studio.js?v=6"></script>
   </head>
   <body>
     <header>
@@ -37,8 +37,32 @@
         </div>
         <div class="line">
           <h2>开放合作 <small id="workCount"></small></h2>
+          <a class="thin" href="#methods">制作方法库 ↗</a>
         </div>
         <div id="demos"></div>
+      </section>
+      <section id="methods" hidden>
+        <div class="line">
+          <a href="#tasks">← 音乐共创</a>
+          <a
+            href="https://github.com/xatlas-ai/xatlas-music/issues/new?template=music-method.yml"
+            target="_blank"
+            rel="noopener"
+            >贡献方法 ↗</a
+          >
+        </div>
+        <div class="methodBar">
+          <h1>制作方法库</h1>
+          <input
+            id="methodQuery"
+            type="search"
+            aria-label="搜索制作方法"
+            placeholder="搜索换声、Beat、MIDI…"
+          />
+        </div>
+        <div id="methodFilters" role="group" aria-label="按创作方向筛选"></div>
+        <div id="methodGrid"></div>
+        <p role="status" id="methodStatus"></p>
       </section>
       <section id="releases" hidden>
         <div class="line">

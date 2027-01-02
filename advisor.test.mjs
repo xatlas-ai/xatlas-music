@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { plan, search, material, devices, brains, policies, catalog } from './music-advisor.mjs'
@@ -28,7 +29,11 @@ test('new lyrics, backing, short references, retraining and voice conversion', (
   assert.equal(plan({ task: 'song', input: 'guide', policy: 'suno' }).model.id, 'rvc')
   assert.equal(plan({ task: 'train', input: 'short' }).model.id, 'tts')
   assert.deepEqual(plan({ task: 'train', input: 'existing', brain: 'worker' }).checks, ['train'])
-  assert.deepEqual(plan({ task: 'swap', input: 'model', brain: 'worker' }).checks, ['separate', 'infer', 'mix'])
+  assert.deepEqual(plan({ task: 'swap', input: 'model', brain: 'worker' }).checks, [
+    'separate',
+    'infer',
+    'mix',
+  ])
   assert.equal(plan({ task: 'split', input: 'stems' }).model.id, 'mix')
   assert.equal(search({ query: '四川话' })[0].id, 'cosy')
   assert.throws(() => plan({ task: 'beat', input: 'model' }))
@@ -53,9 +58,11 @@ test('standalone MCP responds over stdio and rejects invalid inputs', () => {
     ].map(([name, args]) => ['tools/call', { name, arguments: args }]),
   ]
   const input =
-    req.map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params })).join('\n') + '\n'
+    req.map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params })).join('\n') +
+    '\n'
   const p = spawnSync(process.execPath, [fileURLToPath(new URL('./music-advisor.mjs', import.meta.url))], {
     input,
+    env: { ...process.env, ATLAS_LOCAL_ONLY: '1' },
     encoding: 'utf8',
     timeout: 5000,
   })
@@ -64,7 +71,20 @@ test('standalone MCP responds over stdio and rejects invalid inputs', () => {
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line).result)
-  assert.equal(results[1].tools.length, 9)
+  const names = results[1].tools.map((t) => t.name)
+  assert.equal(new Set(names).size, names.length)
+  for (const name of [
+    'music_options',
+    'music_projects',
+    'music_scenario',
+    'music_stage',
+    'plan_music',
+    'search_music_methods',
+    'make_drum_midi',
+    'make_mix_recipe',
+    'make_player_edit',
+  ])
+    assert.ok(names.includes(name), name)
   assert.ok(results[2].structuredContent.tasks.train)
   assert.ok(results[3].structuredContent.items.some((m) => m.id === 'rvc'))
   assert.equal(results[4].structuredContent.model.id, 'suno')
@@ -137,5 +157,21 @@ test('public player ships all three songs with six stems and a release master', 
       const path = new URL('./audio/' + song.id + '/' + file, import.meta.url)
       assert.ok((await stat(path)).size > 1000, path.pathname)
     }
+  }
+})
+
+test('each workflow routes to an existing music scenario', async () => {
+  const { scenarios, scenarioPlan } = await import('./music-advisor.mjs')
+  const rows = JSON.parse(readFileSync(new URL('./worker/workflows.json', import.meta.url), 'utf8'))
+  assert.equal(new Set(rows.map((row) => row.id)).size, rows.length)
+  assert.deepEqual(new Set(rows.map((row) => row.category)), new Set(scenarios.map((g) => g.name)))
+  for (const row of rows) {
+    const group = scenarios.find((g) => g.name === row.category)
+    assert.ok(
+      group.actions.some(([intent]) => intent === row.intent),
+      row.id,
+    )
+    assert.equal(scenarioPlan({ intent: row.intent }).intent, row.intent)
+    assert.ok(row.prompt && row.input && row.output && row.check && row.steps.length && row.tools.length)
   }
 })

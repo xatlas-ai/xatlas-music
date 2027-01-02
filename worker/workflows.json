@@ -1,0 +1,184 @@
+[
+  {
+    "id": "voice-cover",
+    "title": "整曲换声与多伴奏对比",
+    "category": "人声制作",
+    "intent": "已有歌曲换声翻唱",
+    "runtime": "本机 Worker",
+    "tags": [
+      "RVC",
+      "AI 翻唱",
+      "长音频",
+      "A/B"
+    ],
+    "input": "已获授权的导唱、同步伴奏和可用的 RVC 声线",
+    "output": "每套伴奏两版混音、换声干声、响度报告和本机试听页",
+    "tools": [
+      "list_voices",
+      "inspect_music_runtime",
+      "inspect_cover_project",
+      "render_voice_cover"
+    ],
+    "steps": [
+      "通过本机 Worker 检查推理环境、可用声线和工程，确认选择及素材使用权限。",
+      "默认先试 4 小节。对比原调与强化版，听清辅音、换气和尾音。",
+      "确认全曲范围后选 1 至 3 套伴奏。自动分段换声，在低能量处交叉淡化，再重做人声空间效果。",
+      "导出 24 位 WAV 与 MP3。在本机试听页同位置切换版本，检查拼接和真峰值。"
+    ],
+    "check": "只换音色，节奏与咬字沿用导唱。时长一致不保证首拍对齐。",
+    "prompt": "请使用 atlas-music-worker 的 list_voices、inspect_music_runtime(job=infer) 和 inspect_cover_project 核对素材。仅在用户确认使用权限、声线及范围后，调用 render_voice_cover。默认先用 scope=preview 试 4 小节。用户需要整曲时使用 scope=full，可选择最多三个已对齐的 backings。返回 player 与 report，缺少 Worker 时停止执行并说明缺项。"
+  },
+  {
+    "id": "beat-grid",
+    "title": "从节拍到鼓轨 MIDI",
+    "category": "Beat 制作",
+    "intent": "编一条鼓轨",
+    "runtime": "音乐 MCP",
+    "tags": [
+      "Beat",
+      "鼓组",
+      "MIDI"
+    ],
+    "input": "项目、BPM 和期望的律动",
+    "output": "按工程长度生成的 MIDI 鼓轨草稿",
+    "tools": [
+      "music_projects",
+      "make_drum_midi"
+    ],
+    "steps": [
+      "确定项目的速度、拍号和长度，先听 8 小节。",
+      "调用 make_drum_midi，解码返回的 Base64 并保存为 .mid。",
+      "在宿主软件中加载鼓组音源，调整底鼓和军鼓落点，再加踩镲变化。"
+    ],
+    "check": "导入后首拍、总小节与项目一致。MIDI 需要音源才能发声。",
+    "prompt": "请以所选项目速度调用 make_drum_midi，解码 MIDI 并检查小节数。说明哪些是生成的节奏，哪些步骤需要音源。"
+  },
+  {
+    "id": "voice-train",
+    "title": "用自己的干声训练声线",
+    "category": "人声制作",
+    "intent": "用自己的声线试唱",
+    "runtime": "本机 Worker",
+    "tags": [
+      "RVC",
+      "训练",
+      "个人声线"
+    ],
+    "input": "本人或已获授权的清晰单人录音",
+    "output": "可在「我的声音」复用的本机档案",
+    "tools": [
+      "plan_music",
+      "inspect_music_runtime",
+      "list_voices",
+      "run_voice_job"
+    ],
+    "steps": [
+      "用 plan_music 查询训练方案，在「我的声音」创建或选择本机档案。",
+      "检查音频片段与硬件，确认授权、档案和累计步数后安排训练。",
+      "检查档案就绪状态，用未参与训练的短导唱试音。"
+    ],
+    "check": "检查爆音、漏字和音色稳定性。模型及特征库只留在本机。",
+    "prompt": "请调用 plan_music 查询训练方案，再用本机 Worker 检查训练环境和档案。先确认本人或授权录音和累计训练步数，之后才能执行 run_voice_job。不要上传任何声线文件。"
+  },
+  {
+    "id": "stem-audition",
+    "title": "分轨提取伴奏",
+    "category": "分轨练习",
+    "intent": "提取伴奏",
+    "runtime": "音乐 MCP",
+    "tags": [
+      "分轨",
+      "人声",
+      "伴奏"
+    ],
+    "input": "已分轨的播放器工程，或可用于分离的音频",
+    "output": "可导入播放器的伴奏混音方案",
+    "tools": [
+      "music_stage",
+      "make_mix_recipe"
+    ],
+    "steps": [
+      "检查是否已有独立分轨，只有整曲时先查询分离方法。",
+      "在已有六轨工程中同时静音干声与人声效果，保留其余四轨电平。",
+      "导入播放器独听，检查残响和乐器损伤，再导出伴奏。"
+    ],
+    "check": "静音干声后仍可能有串音，检查人声效果和其他乐器轨。",
+    "prompt": "请核对当前六轨增益，调用 make_mix_recipe 将 dry 和 fx 都设为 null，并保留其他轨道的原值。给出播放器可直接导入的 JSON。"
+  },
+  {
+    "id": "mix-edit",
+    "title": "只调整选区的人声",
+    "category": "混音与母带",
+    "intent": "平衡人声与伴奏",
+    "runtime": "音乐 MCP",
+    "tags": [
+      "增益",
+      "局部编辑",
+      "A/B"
+    ],
+    "input": "项目、起止小节和需要调整的音轨",
+    "output": "可直接导入的局部编辑方案",
+    "tools": [
+      "make_player_edit"
+    ],
+    "steps": [
+      "在播放器框选目标小节，确认要修改的轨道。",
+      "用 make_player_edit 指定起止小节与相对增益，先试 1 至 2 dB。",
+      "导入方案，在 A/B 中匹配响度后试听，再保存版本。"
+    ],
+    "check": "选区以外的音量保持原样，重点听边界是否突变。",
+    "prompt": "先核对所选工程、小节和目标音轨。用 make_player_edit 生成小范围相对增益调整，返回可粘贴导入的 version 2 JSON。"
+  },
+  {
+    "id": "rap-flow",
+    "title": "按小节写说唱与换气",
+    "category": "词曲创作",
+    "intent": "写一段说唱",
+    "runtime": "Agent 指引",
+    "tags": [
+      "Rap",
+      "Flow",
+      "歌词"
+    ],
+    "input": "主题、节奏、语言与小节数",
+    "output": "带停顿、重音与换气位置的歌词草稿",
+    "tools": [
+      "music_stage",
+      "search_music_methods"
+    ],
+    "steps": [
+      "先听鼓组，确定军鼓、重拍与每句可用的节拍。",
+      "按 4 小节一组写两版，一版留白，一版用切分。",
+      "对着节拍器试读，删去需要硬挤的字。"
+    ],
+    "check": "逐句读一遍，检查口语、呼吸和鼓点是否自然。",
+    "prompt": "请调用 music_stage 查询歌词工序，按用户的主题和小节数写两版，标记重音、换气与空拍，不虚构方言发音。"
+  },
+  {
+    "id": "remix",
+    "title": "同一条人声重编两套 Beat",
+    "category": "改编与配乐",
+    "intent": "做 Remix",
+    "runtime": "Agent 指引",
+    "tags": [
+      "重编",
+      "吉他",
+      "808",
+      "Trap"
+    ],
+    "input": "授权人声、速度、和弦和段落位置",
+    "output": "保留人声时间线的两套伴奏制作方案",
+    "tools": [
+      "music_stage",
+      "make_drum_midi",
+      "search_music_methods"
+    ],
+    "steps": [
+      "分析调性、首拍、进唱位置和段落，固定人声时间线。",
+      "A 版试切分吉他与轻打击，B 版试半拍军鼓与滑音低音。",
+      "对齐两套伴奏的长度与起点，保留独立鼓、低音和乐器轨。"
+    ],
+    "check": "在第一句和最后一句分别核对节拍。鼓轨以外的声部需另行编配。",
+    "prompt": "请以固定导唱时间线设计两套不同的原创 Beat，先查 analyze 和 arrange 工序，再生成鼓轨草稿。明确实际的音源与渲染工具，不能渲染时提供编配方案。"
+  }
+]
