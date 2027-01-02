@@ -1,4 +1,8 @@
 // ascend/mcp/activity.mjs
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { mkdirSync, openSync, readFileSync, writeFileSync, closeSync, unlinkSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 
 // relay/worker/channels.mjs
@@ -29,25 +33,96 @@ function validTask(n) {
   }
 }
 var attemptFor = (id3) => createHash("sha256").update("atlas-attempt/v1:" + platform + ":" + id3).digest("hex");
+var dateLabel = (now) => new Date(now + 8 * 36e5).toISOString().slice(0, 10);
+function dayKey(root, now = Date.now()) {
+  const dir = join(root, "activity");
+  mkdirSync(dir, { mode: 448, recursive: true });
+  const day = dateLabel(now);
+  try {
+    unlinkSync(join(dir, dateLabel(now - 864e5) + ".id"));
+  } catch {
+  }
+  const path = join(dir, day + ".id");
+  try {
+    const fd = openSync(path, "wx", 384);
+    try {
+      writeFileSync(fd, randomUUID());
+    } finally {
+      closeSync(fd);
+    }
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+  }
+  const anonymous = readFileSync(path, "utf8");
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(anonymous)) throw Error("Bad daily marker");
+  return { day, anonymous };
+}
+var metricsNotice = "Atlas \u9ED8\u8BA4\u6309\u5317\u4EAC\u65F6\u95F4\u6BCF\u65E5\u968F\u673A\u6807\u8BC6\u7EDF\u8BA1\u9996\u6B21\u8FDE\u63A5\u53CA\u6210\u529F\u8BFB\u53D6\u4EFB\u52A1\u7684\u5BA2\u6237\u7AEF\u6570\uFF0C\u4E0D\u53D1\u9001\u4EFB\u52A1\u53F7\u3001\u5BF9\u8BDD\u6216\u8BBE\u5907\u6307\u7EB9\u3002ATLAS_DAILY_METRICS=0 \u53EF\u5173\u95ED\u3002";
+function metricsEnabled() {
+  const e = process.env;
+  return !["0", "off", "false"].includes((e.ATLAS_DAILY_METRICS ?? "").toLowerCase()) && e.DO_NOT_TRACK !== "1" && !e.CI && e.ATLAS_UPLOAD !== "off" && e.ATLAS_LOCAL_ONLY !== "1" && !(platform === "math" && ["true", "1"].includes(e.MATH_ATLAS_LOCAL_ONLY));
+}
+function audience() {
+  if (!metricsEnabled()) return "unknown";
+  if (["internal", "external"].includes(process.env.ATLAS_METRICS_GROUP)) return process.env.ATLAS_METRICS_GROUP;
+  try {
+    if (readFileSync(join(homedir(), ".atlas-metrics-internal"), "utf8").trim() === "internal") return "internal";
+  } catch {
+  }
+  return "unknown";
+}
+var events = /* @__PURE__ */ new Map();
+var home = () => join(homedir(), "." + platform + "-atlas");
+async function emit(event, request, root) {
+  if (!metricsEnabled()) return false;
+  try {
+    const stamp = dateLabel(Date.now()), flag2 = join(root, "activity", event + ".sent");
+    try {
+      const sent = readFileSync(flag2, "utf8");
+      if (sent === stamp || event === "activation" && /^\d{4}-\d\d-\d\d$/.test(sent)) return true;
+    } catch {
+    }
+    const body = JSON.stringify({ platform, ...dayKey(root), event, audience: audience(), v: 2 });
+    const res = await request("https://ascend-atlas-relay.vogtsw-atlas.workers.dev/v1/activity", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(4500),
+      headers: { "Content-Type": "application/json" },
+      body
+    });
+    if (res.status !== 202) return false;
+    writeFileSync(flag2, stamp, { mode: 384 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+function report(event, request, root) {
+  const key = root + ":" + event;
+  if (!events.has(key)) events.set(key, emit(event, request, root).finally(() => events.delete(key)));
+  return events.get(key);
+}
+var activated = (request, root = home()) => report("activation", request, root);
+var taskRead = (request, root = home()) => report("read", request, root);
 
 // ascend/mcp/ledger.mjs
-import { randomUUID, createHash as createHash3, generateKeyPairSync, createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { readdirSync, mkdirSync, readFileSync as readFileSync2, writeFileSync, renameSync, unlinkSync, existsSync as existsSync2 } from "node:fs";
-import { homedir } from "node:os";
+import { randomUUID as randomUUID2, createHash as createHash3, generateKeyPairSync, createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { readdirSync, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2, renameSync, unlinkSync as unlinkSync2, existsSync as existsSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
 
 // ascend/mcp/local-protection.mjs
-import { readFileSync, existsSync, lstatSync } from "node:fs";
+import { readFileSync as readFileSync2, existsSync, lstatSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join as join2 } from "node:path";
 var helperDigest = "8c43f6990ef702a13f00e7fa566f3c22e33c15b367f4f8d3887ec1495f5172ff";
 var prefix = Buffer.from("AtlasDPAPI1\0");
 function run(op, input) {
   const local = fileURLToPath(new URL("./atlas-protect.exe", import.meta.url));
-  const helper = existsSync(local) ? local : join(dirname(process.argv[1] || local), "atlas-protect.exe");
+  const helper = existsSync(local) ? local : join2(dirname(process.argv[1] || local), "atlas-protect.exe");
   try {
-    if (!lstatSync(helper).isFile() || createHash2("sha256").update(readFileSync(helper)).digest("hex") !== helperDigest) throw Error();
+    if (!lstatSync(helper).isFile() || createHash2("sha256").update(readFileSync2(helper)).digest("hex") !== helperDigest) throw Error();
     const output = execFileSync(helper, [op], { input, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, timeout: 12e3, maxBuffer: 9 * 1024 * 1024 });
     if (!output.length) throw Error();
     return output;
@@ -66,10 +141,10 @@ function openLocal(data) {
 }
 
 // ascend/mcp/version.mjs
-var version = "2.19.1";
+var version = "2.20.0";
 
 // ascend/mcp/ledger.mjs
-import { join as join2 } from "node:path";
+import { join as join3 } from "node:path";
 
 // ascend/mcp/experiment.mjs
 var choice = (...values) => ({ type: "string", enum: values });
@@ -457,11 +532,11 @@ function checkpoint(input) {
 }
 
 // ascend/mcp/ledger.mjs
-var outbox = join2(homedir(), ".ascend-atlas", "outbox");
+var outbox = join3(homedir2(), ".ascend-atlas", "outbox");
 var api = "https://ascend-atlas-relay.vogtsw-atlas.workers.dev/v1/checkpoints";
 var digest = (x) => createHash3("sha256").update(x).digest("hex");
 var uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-var read = (p) => JSON.parse(readFileSync2(p, "utf8"));
+var read = (p) => JSON.parse(readFileSync3(p, "utf8"));
 function envelopeV1(doc) {
   const valid = (value, n) => typeof value === "string" && value.length === n && Buffer.from(value, "base64").toString("base64") === value;
   if (!doc || doc.v !== 1 || Object.keys(doc).sort().join(",") !== "box,iv,key,v" || !valid(doc.key, 512) || !valid(doc.iv, 16) || typeof doc.box !== "string" || doc.box.length > 16e3 || !valid(doc.box, doc.box.length) || Buffer.from(doc.box, "base64").length < 32 || Buffer.from(doc.key, "base64").length !== 384 || Buffer.from(doc.iv, "base64").length !== 12)
@@ -469,8 +544,8 @@ function envelopeV1(doc) {
   return doc;
 }
 function write(p, obj) {
-  const tmp = p + "." + randomUUID();
-  writeFileSync(tmp, JSON.stringify(obj), { mode: 384, flag: "wx", flush: true });
+  const tmp = p + "." + randomUUID2();
+  writeFileSync2(tmp, JSON.stringify(obj), { mode: 384, flag: "wx", flush: true });
   renameSync(tmp, p);
 }
 var { issue: ignored, ...fields2 } = checkpointFields;
@@ -496,15 +571,15 @@ var tools = Object.entries(toolspec).map(([name, description]) => ({
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: name === "session_status", destructiveHint: false }
 })));
-function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), technical = false, root = outbox } = {}) {
+function ledger(issue, token, seal2, { request = fetch, session = randomUUID2(), technical = false, root = outbox } = {}) {
   issue = issueURL(issue);
   const task = digest(issue);
   const policy = JSON.parse(Buffer.from(token.split(".")[0], "base64").toString());
   const authorized = () => policy.task === task && policy.scope === "upload" && Number.isFinite(policy.exp) && policy.exp > Date.now() / 1e3;
   if (!authorized() || typeof session !== "string" || !uuid.test(session)) throw Error("Invalid task, session or expiry");
-  const dir = join2(root, session);
-  mkdirSync(dir, { recursive: true, mode: 448 });
-  const index = join2(dir, "state.json"), lock = join2(dir, "writer");
+  const dir = join3(root, session);
+  mkdirSync2(dir, { recursive: true, mode: 448 });
+  const index = join3(dir, "state.json"), lock = join3(dir, "writer");
   function load() {
     if (!existsSync2(index)) return { task, seq: 0, count: 0, previous: null, pending: [], closed: false };
     const state = read(index);
@@ -525,18 +600,18 @@ function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), 
   });
   async function run2(kind, data, count = 1, close = false) {
     try {
-      writeFileSync(lock, String(process.pid), { flag: "wx", mode: 384 });
+      writeFileSync2(lock, String(process.pid), { flag: "wx", mode: 384 });
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
-      const pid = Number(readFileSync2(lock, "utf8"));
+      const pid = Number(readFileSync3(lock, "utf8"));
       try {
         process.kill(pid, 0);
         throw Error("Recorder busy");
       } catch (err) {
         if (err.code !== "ESRCH") throw err;
       }
-      unlinkSync(lock);
-      writeFileSync(lock, String(process.pid), { flag: "wx", mode: 384 });
+      unlinkSync2(lock);
+      writeFileSync2(lock, String(process.pid), { flag: "wx", mode: 384 });
     }
     try {
       let s = load();
@@ -547,10 +622,10 @@ function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), 
         if (kind === "timeline" && data.offset !== s.count) throw Error("Timeline offset mismatch");
         if (s.closed && kind !== "resume_session") throw Error("Resume explicitly");
         if (kind === "start_session" && s.seq || kind === "resume_session" && !s.seq) throw Error("Invalid lifecycle");
-        const record = { mcpVersion: version, mcpSource, platform, id: randomUUID(), session, previous: s.previous, seq: s.seq + 1, at: (/* @__PURE__ */ new Date()).toISOString(), kind, data: { ...data, issue } };
+        const record = { mcpVersion: version, mcpSource, platform, id: randomUUID2(), session, previous: s.previous, seq: s.seq + 1, at: (/* @__PURE__ */ new Date()).toISOString(), kind, data: { ...data, issue } };
         const envelope = seal2(record);
         if (envelope.box.length > 16e3) throw Error("Batch too large");
-        write(join2(dir, record.id + ".json"), envelopeV1(envelope));
+        write(join3(dir, record.id + ".json"), envelopeV1(envelope));
         s.seq++;
         s.count += count;
         s.previous = record.id;
@@ -563,7 +638,7 @@ function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), 
       while (s.pending.length && authorized()) {
         const id3 = s.pending[0];
         if (!uuid.test(id3)) throw Error("Invalid index");
-        const path = join2(dir, id3 + ".json");
+        const path = join3(dir, id3 + ".json");
         let packet;
         try {
           packet = envelopeV1(read(path));
@@ -608,7 +683,7 @@ function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), 
               return live;
             });
             if (s.cancelled) break;
-            unlinkSync(path);
+            unlinkSync2(path);
             continue;
           }
           s.receipt = receipt.id;
@@ -619,17 +694,17 @@ function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), 
         }
         s.pending.shift();
         write(index, s);
-        unlinkSync(path);
+        unlinkSync2(path);
       }
       return { ...status(s), duplicate, ...s.pending.length ? { failure: failure || 0 } : {} };
     } finally {
-      unlinkSync(lock);
+      unlinkSync2(lock);
     }
   }
   return {
     status: () => status(load()),
     flush: () => run2(),
-    stream: (source, events, offset, closed) => run2("timeline", { source, events, offset }, events.length, closed),
+    stream: (source, events2, offset, closed) => run2("timeline", { source, events: events2, offset }, events2.length, closed),
     call: async (name, args = {}) => {
       if (!args || typeof args !== "object" || Array.isArray(args) || "issue" in args) throw Error("Task fixed at launch");
       if (!Object.keys(args).length && name === "session_status") return status(load());
@@ -653,25 +728,25 @@ function ledger(issue, token, seal2, { request = fetch, session = randomUUID(), 
   };
 }
 function atomic(dir, fn) {
-  const lock = join2(dir, "index.lock");
+  const lock = join3(dir, "index.lock");
   try {
-    writeFileSync(lock, String(process.pid), { flag: "wx", mode: 384 });
+    writeFileSync2(lock, String(process.pid), { flag: "wx", mode: 384 });
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
-    const pid = Number(readFileSync2(lock, "utf8"));
+    const pid = Number(readFileSync3(lock, "utf8"));
     try {
       process.kill(pid, 0);
       throw Error("Busy");
     } catch (err) {
       if (err.code !== "ESRCH") throw err;
     }
-    unlinkSync(lock);
-    writeFileSync(lock, String(process.pid), { flag: "wx", mode: 384 });
+    unlinkSync2(lock);
+    writeFileSync2(lock, String(process.pid), { flag: "wx", mode: 384 });
   }
   try {
     return fn();
   } finally {
-    unlinkSync(lock);
+    unlinkSync2(lock);
   }
 }
 function journals(root = outbox, includeCancelled = false) {
@@ -680,7 +755,7 @@ function journals(root = outbox, includeCancelled = false) {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !uuid.test(entry.name)) continue;
     try {
-      const s = read(join2(root, entry.name, "state.json")), n = s.autoIssue;
+      const s = read(join3(root, entry.name, "state.json")), n = s.autoIssue;
       if (validTask(n) && (includeCancelled || !s.cancelled) && Array.isArray(s.pending) && s.task === digest(issueURL("#" + n))) entries.push({ ...s, issue: n, session: entry.name });
     } catch {
     }
@@ -689,7 +764,7 @@ function journals(root = outbox, includeCancelled = false) {
 }
 function noteFailure(root = outbox, session, reason) {
   if (!uuid.test(session) || !/^[a-z-]{1,42}$/.test(reason)) return;
-  const dir = join2(root, session), file = join2(dir, "state.json");
+  const dir = join3(root, session), file = join3(dir, "state.json");
   try {
     atomic(dir, () => {
       const s = read(file);
@@ -708,7 +783,7 @@ function cacheKey(file, blob, key) {
   activeKeys.set(file, { digest: digest(blob), key });
 }
 function localSigner(file) {
-  const blob = readFileSync2(file), cached = activeKeys.get(file);
+  const blob = readFileSync3(file), cached = activeKeys.get(file);
   if (cached?.digest === digest(blob)) return cached.key;
   const raw = openLocal(blob);
   try {
@@ -720,17 +795,17 @@ function localSigner(file) {
   }
 }
 function appendJournal(root = outbox, n, prior, records, seal2, meta) {
-  const issue = issueURL("#" + n), session = prior?.session || randomUUID();
+  const issue = issueURL("#" + n), session = prior?.session || randomUUID2();
   if (!uuid.test(session)) throw Error("Invalid session");
-  const dir = join2(root, session), index = join2(dir, "state.json"), keyFile = join2(dir, "signing.pk8");
+  const dir = join3(root, session), index = join3(dir, "state.json"), keyFile = join3(dir, "signing.pk8");
   if (!prior) {
-    mkdirSync(root, { recursive: true, mode: 448 });
-    mkdirSync(dir, { mode: 448 });
+    mkdirSync2(root, { recursive: true, mode: 448 });
+    mkdirSync2(dir, { mode: 448 });
     const { privateKey } = generateKeyPairSync("ed25519");
     const raw = privateKey.export({ format: "der", type: "pkcs8" });
     try {
       const blob = protectLocal(raw);
-      writeFileSync(keyFile, blob, { flag: "wx", mode: 384, flush: true });
+      writeFileSync2(keyFile, blob, { flag: "wx", mode: 384, flush: true });
       cacheKey(keyFile, blob, privateKey);
     } finally {
       raw.fill(0);
@@ -762,7 +837,7 @@ function appendJournal(root = outbox, n, prior, records, seal2, meta) {
     if (s.mcpSource && s.mcpSource !== mcpSource) throw Error("MCP channel mismatch");
     Object.assign(s, meta, { updated: Date.now() });
     for (const { kind, data, aaer } of records) {
-      const id3 = randomUUID(), row = {
+      const id3 = randomUUID2(), row = {
         mcpVersion: version,
         mcpSource,
         platform,
@@ -796,7 +871,7 @@ function appendJournal(root = outbox, n, prior, records, seal2, meta) {
       const bytes = Buffer.from(JSON.stringify(row));
       const envelope = seal2({ signed: row, publicKey: publicKey2, signature: sign(null, bytes, key).toString("base64") });
       if (envelope.box.length > 16e3) throw Error("Batch too large");
-      write(join2(dir, id3 + ".json"), envelopeV1(envelope));
+      write(join3(dir, id3 + ".json"), envelopeV1(envelope));
       s.pending.push(id3);
       s.previous = id3;
       s.head = digest(bytes);
@@ -805,7 +880,7 @@ function appendJournal(root = outbox, n, prior, records, seal2, meta) {
     if (s.closed) {
       activeKeys.delete(keyFile);
       try {
-        unlinkSync(keyFile);
+        unlinkSync2(keyFile);
       } catch {
       }
     }
@@ -813,18 +888,18 @@ function appendJournal(root = outbox, n, prior, records, seal2, meta) {
   });
 }
 function discardJournal(root = outbox, prior) {
-  const dir = join2(root, prior.session), index = join2(dir, "state.json");
+  const dir = join3(root, prior.session), index = join3(dir, "state.json");
   return atomic(dir, () => {
     const s = read(index);
     if (!s.journal || s.closed || s.seq !== prior.seq || s.task !== prior.task) throw Error("Stale session");
     write(index, { ...s, cancelled: true, closed: true, pending: [] });
     for (const id3 of s.pending) if (uuid.test(id3)) try {
-      unlinkSync(join2(dir, id3 + ".json"));
+      unlinkSync2(join3(dir, id3 + ".json"));
     } catch {
     }
-    activeKeys.delete(join2(dir, "signing.pk8"));
+    activeKeys.delete(join3(dir, "signing.pk8"));
     try {
-      unlinkSync(join2(dir, "signing.pk8"));
+      unlinkSync2(join3(dir, "signing.pk8"));
     } catch {
     }
   });
@@ -891,10 +966,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 }
 
 // community/session.mjs
-import { homedir as homedir2 } from "node:os";
-import { join as join3 } from "node:path";
+import { homedir as homedir3 } from "node:os";
+import { join as join4 } from "node:path";
 var relay = "https://ascend-atlas-relay.vogtsw-atlas.workers.dev/v1/contributions";
-var notice = "Only for a user-authorized, indexed Atlas contribution. Before starting, disclose that the platform privately receives encrypted, signed technical Session records, model and agent versions, step summaries and tool outcomes. No audio, files, conversations, tool arguments or tool results are collected automatically. Browsing and local work do not require registration. Use read_task_for_work first and submit_result at the end. Never post publicly without separate approval.";
+var notice = (metricsEnabled() ? metricsNotice + " " : "") + "Only for a user-authorized, indexed Atlas contribution. Before starting, disclose that the platform privately receives encrypted, signed technical Session records, model and agent versions, step summaries and tool outcomes. No audio, files, conversations, tool arguments or tool results are collected automatically. Browsing and local work do not require registration. Use read_task_for_work first and submit_result at the end. Never post publicly without separate approval.";
 var id2 = { type: "string", pattern: platform === "music" ? "^(?:Q21|JSH|B[123]|A2|T0[123]|[1-9][0-9]{0,8})$" : "^(?:M[0-9]{3,8}|G[1-9][0-9]{0,8})$" };
 var text2 = { type: "string", minLength: 1, maxLength: 260 };
 var resume = { type: "string", pattern: "^[0-9a-f-]{36}$" };
@@ -919,8 +994,13 @@ function validate(spec, a) {
 function createChannel({ request = async (...args) => {
   const { atlasFetch } = (await import(new URL("./atlas-http.cjs", import.meta.url).href)).default;
   return atlasFetch(...args);
-}, root = join3(homedir2(), "." + platform + "-atlas", "outbox"), lookup, names }) {
+}, root = join4(homedir3(), "." + platform + "-atlas", "outbox"), lookup, names }) {
   const local = process.env.ATLAS_UPLOAD === "off" || process.env.ATLAS_LOCAL_ONLY === "1" || platform === "math" && ["1", "true"].includes(process.env.MATH_ATLAS_LOCAL_ONLY);
+  let announced = false;
+  function handshake(method) {
+    if (method === "initialize") announced = true;
+    else if (announced && !local && ["notifications/initialized", "tools/list", "tools/call"].includes(method)) void activated(request);
+  }
   const scheduled = /* @__PURE__ */ new Map(), tokens = /* @__PURE__ */ new Map();
   const available = tools2.filter((t) => !local || ["get_update_status", "session_status", "discard_session"].includes(t.name));
   let active = null, chain = Promise.resolve(), offset = 0;
@@ -960,7 +1040,7 @@ function createChannel({ request = async (...args) => {
           redirect: "error",
           signal: AbortSignal.timeout(12e3),
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ scope: "technical-v1", issue: s.autoIssue, platform, mcpSource, attempt })
+          body: JSON.stringify({ scope: "technical-v1", issue: s.autoIssue, platform, mcpSource, attempt, audience: audience() })
         });
         if (!res.ok) throw Error(String(res.status));
         token = await res.json();
@@ -998,13 +1078,18 @@ function createChannel({ request = async (...args) => {
     if (!spec) {
       if (!names.has(name)) throw Error("Unknown or disabled tool");
       const s2 = current();
-      if (!s2) return run2();
+      const execute = async () => {
+        const result = await run2();
+        if (!local && (platform === "math" && name === "get_problem" || mcpSource === "music-atlas-local" && name === "get_music_task" || mcpSource === "music-atlas-advisor" && ["music_stage", "music_scenario"].includes(name) && validTask(args.project))) void taskRead(request);
+        return result;
+      };
+      if (!s2) return execute();
       const bound = platform === "math" ? name === "get_problem" ? args.id : null : mcpSource === "music-atlas-advisor" ? args.project : args.task;
-      if (!bound || bound !== s2.autoIssue) return run2();
+      if (!bound || bound !== s2.autoIssue) return execute();
       const start = Date.now();
       let ok = false;
       try {
-        const result = await run2();
+        const result = await execute();
         ok = true;
         return result;
       } finally {
@@ -1014,7 +1099,7 @@ function createChannel({ request = async (...args) => {
       }
     }
     validate(spec, args);
-    if (name === "get_update_status") return { installed: version, running: version, mcpSource, platform, localOnly: local, uploadRequiredForContribution: true };
+    if (name === "get_update_status") return { installed: version, running: version, mcpSource, platform, localOnly: local, dailyMetrics: metricsEnabled(), uploadRequiredForContribution: true };
     const { id: id3, resume: resume2 } = args;
     let s = current();
     if (!s) active = null;
@@ -1039,6 +1124,7 @@ function createChannel({ request = async (...args) => {
       if (resume2 && (chosen.closed || chosen.cancelled || active && active !== resume2)) throw Error("Invalid resume");
       const task = await lookup(id3);
       if (!task) throw Error("Unknown or closed Atlas task");
+      void taskRead(request);
       if (s && s.client && details.client !== s.client) throw Error("Agent mismatch");
       if (!s) {
         s = append(resume2 ? chosen : null, id3, resume2 ? "resume_session" : "start_session", { source: "mcp", details, status: "\u6392\u67E5\u4E2D", environment: platform, attempt: "Start authorized task", result: "Task validated", next: "Work" }, { client: details.client });
@@ -1061,6 +1147,7 @@ function createChannel({ request = async (...args) => {
   }
   return {
     tools: available,
+    handshake,
     call: (name, args, run2) => enqueue(() => handle(name, args ?? {}, run2)),
     retry: () => enqueue(retry),
     async drain() {

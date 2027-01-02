@@ -45,9 +45,9 @@
 
 整曲换声、多伴奏对比和本机试听页需要[本机 Worker 扩展](./worker/README.md)。签名包不含推理环境。
 
-## MCP 2.19.1
+## MCP 2.20.0
 
-下载[完整签名包](https://xatlas-ai.github.io/xatlas-music/music-atlas-2.19.1.tgz)，解压到固定目录，使用 Node.js 22+ 运行包内入口。
+下载[完整签名包](https://xatlas-ai.github.io/xatlas-music/music-atlas-2.20.0.tgz)，解压到固定目录，使用 Node.js 22+ 运行包内入口。
 
 正式参与任务前，请先说明加密投递范围并取得任务授权。调用 read_task_for_work，填写真实的 id、client、agentVersion、agentModel、modelVersion。系统将绑定任务的工具调用时间、工具名、成败和主动提交的脱敏摘要加密投递到 Atlas 共享私库。用 record_step 记录过程，结束或受阻时调用 submit_result。不采集完整聊天、音频、工程文件、密钥或隐藏推理。普通浏览和本地创作不启动。设置 ATLAS_LOCAL_ONLY=1 可只在本机使用。回执仅代表中转接收，公开投稿须另行确认。
 
@@ -57,3 +57,7 @@
 用 `music_scenario` 按意图查询工序组合，例如“采样切片与编曲”。服务可返回带输入输出的分工、鼓轨 MIDI 和混音方案。生成的 MIDI 是可编辑草稿。客户端解码 Base64 保存为 .mid，在 DAW 中选择鼓组并按工程长度渲染音频后可导入播放器。混音方案包含项目 ID、六轨增益或静音，不包含音频。混音 JSON 可直接粘贴应用。
 
 模型目录由人工维护，不等于本地安装清单。设备条件由调用者提供。先查询本地执行器可用能力再安排训练、推理与分离。外部音乐服务、音频上传、消费和作品发布均需另行授权。
+
+### 匿名统计 / Anonymous usage
+Atlas MCP 2.20 默认统计首次连接及成功读取具体任务的客户端数。按北京时间和平台每日更换随机标识，不含任务号、对话、凭据或设备指纹。设置 ATLAS_DAILY_METRICS=0 并重启 MCP 即可关闭匿名统计。内部测试请关闭统计。未标记的来源归为未知。网页访问和下载点击单独计数，可通过网页的匿名统计设置关闭。正式任务加密投递和回执核对独立运行。
+Atlas counts first connections and daily clients reading a task using random per-site IDs rotated at Beijing midnight. No conversations, task IDs or fingerprint in these counters. Set ATLAS_DAILY_METRICS=0 and restart to opt out. Web counts have separate privacy controls. Authorized task delivery and receipt processing are separate.

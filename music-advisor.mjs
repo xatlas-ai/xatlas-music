@@ -1126,12 +1126,13 @@ async function serve() {
       continue
     }
     const { id, method, params } = msg
+    channel.handshake(method)
     if (id === undefined) continue
     let result
     if (method === 'initialize')
       result = {
         protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
-        serverInfo: { name: 'music-atlas-advisor', version: '2.19.1' }, instructions: notice,
+        serverInfo: { name: 'music-atlas-advisor', version: '2.20.0' }, instructions: notice,
         capabilities: { tools: {} },
       }
     else if (method === 'ping') result = {}
