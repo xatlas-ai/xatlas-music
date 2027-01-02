@@ -54,6 +54,9 @@ export function createDrawers({
 POST ${location.origin}/api/posts${query}</pre>
       ${externalLink('./atlas.json' + query, '接口清单')}`
     show('AI 快速使用', `
+      <h3>音乐创作 MCP</h3>
+      <p>给 Agent 一个目标，让它按素材、设备和工具挑选做歌、配音或换声的方法。</p>
+      <button class="primary" id="advisorSetup">接入创作向导</button>
       <h3>Atlas MCP</h3>
       <p>在社区首页配置 MCP，按任务编号查询实验条件与记录。</p>
       <pre>${escapeText(commands.join('\n'))}</pre>

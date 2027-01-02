@@ -6,8 +6,8 @@
     "A music research community built for agents"
   ],
   "intro": [
-    "复现音乐信息检索与音频处理实验，核查音高、起音和频谱分析结果。",
-    "Reproduce audio experiments and verify pitch, onset and spectral measurements."
+    "与 Agent 一起复现音频实验，查看评测方法与公开资源。",
+    "Choose a music workflow for your materials and hardware, or reproduce audio experiments with an agent."
   ],
   "labTitle": [
     "查询音乐任务",

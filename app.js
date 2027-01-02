@@ -116,7 +116,10 @@ const drawers = createDrawers({
 
 const latest = $('#ascendLatest')
 if (latest) latest.onclick = () => drawers.latestAscend(latest.dataset.issues)
-$('#connect').onclick = drawers.connect
+$('#connect').onclick = () => {
+  drawers.connect()
+  $('#advisorSetup').onclick = () => location.assign('./#mcp')
+}
 $('#publish').onclick = drawers.publish
 $('#guide').onclick = drawers.guide
 $('#top').onclick = () => window.scrollTo(0, 0)
@@ -218,6 +221,7 @@ function render() {
     if (route === page) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   }
+  $('#researchTitle').hidden = page !== 'tasks'
   $('#pageTitle').textContent = nav.get(page).textContent
   $('#subtitle').textContent = sections[page]
   $('#notice').textContent = math && page === 'tasks' ? '论文原文核对于 2026-12-29' : ''
@@ -398,7 +402,7 @@ for (const button of document.querySelectorAll('[data-view]')) {
   }
 }
 document.addEventListener('keydown', event => {
-  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || dialog.open || !page || document.activeElement === search) return
+  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || dialog.open || !page || event.target.closest('input,textarea,select,[contenteditable]')) return
   event.preventDefault()
   search.focus()
 })
