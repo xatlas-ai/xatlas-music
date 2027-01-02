@@ -4,7 +4,7 @@ const pairing = local && location.hash.startsWith('#voices=') ? location.hash.sl
 if (pairing) history.replaceState(null, '', '#voices')
 const consent =
   '<label class="consent"><input id="authorized" type="checkbox" required>这些声音和录音属于我，或已获本次使用授权</label>'
-function pcm(samples, rate) {
+export function pcm(samples, rate) {
   const bytes = new ArrayBuffer(44 + samples.length * 2),
     v = new DataView(bytes)
   const text = (k, s) => [...s].forEach((c, i) => v.setUint8(i + k, c.charCodeAt(0)))
@@ -231,6 +231,7 @@ export function createVoices({ deck, show, notify, icon, copy }) {
         btn.onclick = fn
         row.lastChild.append(btn)
       }
+      if (v.recordings && !v.prepared) add('检查录音', () => checkRecordings(v))
       if (v.ready) add('AI 换声', () => startForm('infer', v))
       if (v.speech) add('AI 配音', () => startForm('tts', v))
       if ((v.recordings || v.prepared) && (!v.model || v.resume))
@@ -238,6 +239,33 @@ export function createVoices({ deck, show, notify, icon, copy }) {
       if (!v.speech || (!v.prepared && !v.resume && !v.model)) add('补充素材', () => importVoice(v))
       list.append(row)
     }
+  }
+  function checkRecordings(v) {
+    form(
+      '训练前检查',
+      '<p>用本机 Worker 检查这个档案的干声、音量和有效片段数量。检查不会启动训练。</p>' + consent,
+      '检查录音',
+      async () => {
+        const report = await call('/check/' + v.id + '/authorized')
+        const notes = [
+          v.id +
+            ' · ' +
+            report.seconds +
+            ' 秒 · 预估可用 ' +
+            report.usable +
+            ' 段，至少需要 ' +
+            report.minimum +
+            ' 段。',
+          report.quiet ? '音量过低 ' + report.quiet + ' 段。' : '',
+          report.low_voicing ? '有声音高不足 ' + report.low_voicing + ' 段。' : '',
+          report.peak_warning ? report.peak_warning + ' 条录音峰值过高，请复听。' : '',
+          report.enough_clips
+            ? '已达到预计数量，实际以特征提取为准。'
+            : '请用「补充素材」添加清晰的单人干声。',
+        ]
+        info(notes.join(' '))
+      },
+    )
   }
   async function refresh() {
     const stamp = epoch
@@ -310,7 +338,8 @@ export function createVoices({ deck, show, notify, icon, copy }) {
         }
         if (!files.length || (kind === 'reference' && files.length !== 1))
           throw Error('请选择 WAV 录音，配音参考只需一条')
-        if (!v && voices.some((item) => item.id === name)) throw Error('已有同名档案，请用该档案的补充素材入口')
+        if (!v && voices.some((item) => item.id === name))
+          throw Error('已有同名档案，请用该档案的补充素材入口')
         let count = 0
         try {
           for (const f of files) {
@@ -322,6 +351,7 @@ export function createVoices({ deck, show, notify, icon, copy }) {
           if (count) {
             await refresh()
             info('已导入 ' + count + ' 条录音到本机档案 ' + name)
+            if (!$('readStudio').hidden) location.hash = 'voices'
           }
         }
       },
@@ -480,5 +510,26 @@ export function createVoices({ deck, show, notify, icon, copy }) {
       })
     }
   })
-  return { leave }
+  return {
+    leave,
+    importTake(file) {
+      if (!key || !local) {
+        show(
+          '<h2>把录音带到本机</h2><p>点击「下载 WAV」保存合并后的录音。运行 Music-Atlas-Local.cmd，在「我的声音」里点「导入声音」，选择「训练声线 · 单人干声」。</p><button id="downloadRecording" class="orange">下载 WAV ↓</button>',
+        )
+        $('downloadRecording').onclick = () => {
+          $('sheet').close()
+          $('saveTakes').click()
+        }
+        return
+      }
+      if (running()) return notify('请等待本机任务结束')
+      importVoice()
+      const transfer = new DataTransfer()
+      transfer.items.add(file)
+      $('wavFiles').files = transfer.files
+      $('vKind').disabled = true
+      $('folder').hidden = true
+    },
+  }
 }

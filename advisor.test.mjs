@@ -175,3 +175,17 @@ test('each workflow routes to an existing music scenario', async () => {
     assert.ok(row.prompt && row.input && row.output && row.check && row.steps.length && row.tools.length)
   }
 })
+
+test('recording method contains reusable read-aloud prompts and distinct UI controls', () => {
+  const rows = JSON.parse(readFileSync(new URL('./worker/workflows.json', import.meta.url), 'utf8'))
+  const row = rows.find((r) => r.id === 'voice-record')
+  assert.ok(row.tools.includes('check_voice_recordings'))
+  assert.ok(row.scripts.length >= 10 && row.scripts.every((s) => s.title && s.hint && s.text.length > 60))
+  assert.equal(new Set(row.scripts.map((s) => s.text)).size, row.scripts.length)
+  for (const method of rows)
+    for (const id of method.models) assert.ok(id === 'seedvc' || catalog.some((model) => model.id === id), id)
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])
+  assert.equal(new Set(ids).size, ids.length)
+  for (const id of ['readStudio', 'record', 'recordToggle', 'importTakes']) assert.ok(ids.includes(id))
+})

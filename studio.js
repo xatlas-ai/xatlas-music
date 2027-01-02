@@ -1,5 +1,6 @@
-import { createVoices } from './voices.js'
-import { playerSongs as library, scenarios, lanes } from './music-advisor.mjs?v=6'
+import { createRecorder } from './recorder.js?v=7'
+import { createVoices, pcm } from './voices.js?v=7'
+import { playerSongs as library, scenarios, lanes, catalog } from './music-advisor.mjs?v=6'
 import { asset, createDeck, wave, clock } from './deck.js?v=5'
 
 const $ = (id) => document.getElementById(id)
@@ -18,7 +19,7 @@ const bars = icon('M3 10v4m4-9v14m5-17v20m5-15v10m4-7v4')
 const art = (s) => asset(s.id, 'cover.webp')
 const coverInstruction =
   '整曲换声先通过本机 atlas-music-worker 查询 search_music_workflows({"method_id":"voice-cover"})，用 inspect_cover_project 检查同步伴奏。确认授权和声线后调用 render_voice_cover，默认试 4 小节，明确要求整曲时才用 full。缺少工具请停止并说明。'
-const routes = ['tasks', 'methods', 'releases', 'player', 'voices']
+const routes = ['tasks', 'methods', 'record', 'releases', 'player', 'voices']
 const find = (id) => songs.find((s) => s.id === id)
 let featured = demos[0],
   mini = false,
@@ -128,7 +129,7 @@ $('directions').innerHTML = scenarios
   .join('')
 function chooseScenario(group) {
   show(
-    `<h2>${group.name}</h2><p>选择任务复制给 Agent，指令已包含 Music Atlas MCP 安装与验证。</p><div class="actions">${group.actions.map(([intent], i) => `<button data-intent="${i}">${intent}${icon('M8 8h12v13H8zM4 16V3h12')}</button>`).join('')}</div>${group.name === '人声制作' ? '<button class="dark" id="voiceLibrary">我的声音 · 本机训练与换声 ↗</button>' : ''}`,
+    `<h2>${group.name}</h2><p>选择任务复制给 Agent，指令已包含 Music Atlas MCP 安装与验证。</p><div class="actions">${group.actions.map(([intent], i) => `<button data-intent="${i}">${intent}${icon('M8 8h12v13H8zM4 16V3h12')}</button>`).join('')}</div>${group.name === '人声制作' ? '<div class="startActions"><a href="#record" class="orange">照稿录音</a><button class="thin" id="voiceLibrary">我的声音 ↗</button></div>' : ''}`,
   )
   if ($('voiceLibrary'))
     $('voiceLibrary').onclick = () => {
@@ -149,6 +150,11 @@ function chooseScenario(group) {
               ]
             : []),
           ...(intent === '已有歌曲换声翻唱' ? [coverInstruction] : []),
+          ...(intent === '用自己的声线试唱'
+            ? [
+                '需要录音时打开 https://xatlas-ai.github.io/xatlas-music/#record，或在本机 Worker 调用 search_music_workflows({"method_id":"voice-record"})。导入后经同意调用 check_voice_recordings，检查有效片段数量。',
+              ]
+            : []),
           '调用 music_scenario(' +
             JSON.stringify({ intent }) +
             ') 查询步骤。先确认已有素材、授权和本机能力，若缺少制作工具，通过 Music Atlas MCP 查找替代方案。上传、付费或发布前单独确认。',
@@ -157,78 +163,231 @@ function chooseScenario(group) {
     }
   }
 }
+const resources = [
+  ...catalog,
+  {
+    id: 'seedvc',
+    name: 'Seed-VC',
+    tasks: ['swap'],
+    status: '需另行部署',
+    tag: '参考音色 / 歌声转换',
+    how: '准备一段已授权的参考歌声和源导唱，按项目的歌声转换说明先试一个短句。',
+    limit: '不在签名版 Advisor 的内置目录内。需要单独检查项目依赖、权重及许可。',
+    url: 'https://github.com/Plachtaa/seed-vc',
+  },
+]
+const jobs = {
+  song: '歌曲生成',
+  beat: 'Beat 制作',
+  swap: '换声',
+  train: '声音训练',
+  voice: '配音',
+  split: '分析与编辑',
+}
+const roles = { reference: '分轨参考', collab: '开放合作', release: '成品' }
+const sections = { methods: '制作方法库', models: '模型与工具', works: '作品库' }
 let methods,
   loadingMethods = false,
-  category = '全部'
-for (const name of ['全部', ...scenarios.map((g) => g.name)]) {
-  const button = document.createElement('button')
-  button.textContent = name
-  button.onclick = () => {
-    category = name
-    renderMethods()
+  category = '全部',
+  view
+function openLibrary(page) {
+  if (view !== page) {
+    view = page
+    category = '全部'
+    $('methodQuery').value = ''
+    $('methodQuery').placeholder =
+      page === 'models'
+        ? '搜索 RVC、Suno、Seed-VC…'
+        : page === 'works'
+          ? '搜索歌名、作者、速度…'
+          : '搜索录音、换声、Beat…'
+    const groups =
+      page === 'models'
+        ? Object.values(jobs)
+        : page === 'works'
+          ? Object.values(roles)
+          : scenarios.map((g) => g.name)
+    $('methodFilters').replaceChildren(
+      ...['全部', ...groups].map((name) => {
+        const button = document.createElement('button')
+        button.textContent = name
+        button.onclick = () => {
+          category = name
+          renderMethods()
+        }
+        return button
+      }),
+    )
   }
-  $('methodFilters').append(button)
+  $('libraryTitle').textContent = sections[page]
+  for (const a of document.querySelectorAll('.libTabs a')) {
+    if (a.hash === '#' + page) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  if (page === 'methods' && !methods) $('methodGrid').replaceChildren()
+  if (page === 'methods') loadMethods()
+  else renderMethods()
 }
 $('methodQuery').oninput = renderMethods
 async function loadMethods() {
-  if (methods) return renderMethods()
-  if (loadingMethods) return
-  loadingMethods = true
-  $('methodStatus').textContent = '正在读取方法…'
-  try {
-    const rows = window.musicWorkflows || (await fetch('./worker/workflows.json?v=1').then((r) => r.json()))
-    if (!Array.isArray(rows) || !rows.length) throw Error()
-    methods = rows
-    renderMethods()
-  } catch {
-    methods = null
-    const retry = document.createElement('button')
-    retry.textContent = '方法库加载失败，点击重试'
-    retry.onclick = loadMethods
-    $('methodStatus').replaceChildren(retry)
-  } finally {
-    loadingMethods = false
+  if (!methods && !loadingMethods) {
+    loadingMethods = true
+    if (view === 'methods') {
+      $('methodGrid').replaceChildren()
+      $('methodStatus').textContent = '正在读取方法…'
+    }
+    try {
+      const rows = window.musicWorkflows || (await fetch('./worker/workflows.json?v=2').then((r) => r.json()))
+      if (!Array.isArray(rows) || !rows.find((r) => r.id === 'voice-record')?.scripts?.length) throw Error()
+      methods = rows
+    } catch {
+      if (!$('readStudio').hidden) $('readTitle').textContent = '录音稿加载失败，请刷新重试'
+      if (view === 'methods') {
+        const retry = document.createElement('button')
+        retry.textContent = '方法库加载失败，点击重试'
+        retry.onclick = loadMethods
+        $('methodStatus').replaceChildren(retry)
+      }
+    } finally {
+      loadingMethods = false
+    }
   }
+  if (!methods) return
+  if (!$('readStudio').hidden) recorder.open(methods.find((row) => row.id === 'voice-record'))
+  if (view === 'methods') renderMethods()
 }
 function renderMethods() {
-  if (!methods) return
   const terms = $('methodQuery').value.toLowerCase().trim().split(/\s+/)
-  for (const button of $('methodFilters').children)
-    button.setAttribute('aria-pressed', button.textContent === category)
-  const results = methods.filter(
-    (row) =>
-      (category === '全部' || category === row.category) &&
-      terms.every((t) => JSON.stringify(row).toLowerCase().includes(t)),
-  )
-  $('methodGrid').replaceChildren(
-    ...results.map((row) => {
-      const card = document.createElement('button')
-      card.setAttribute('aria-haspopup', 'dialog')
-      const group = scenarios.find((g) => g.name === row.category)
-      card.innerHTML =
-        '<span>' +
-        icon(group?.icon || 'M3 12h18') +
-        '<small></small></span><strong></strong><p></p><span><small></small>查看步骤 ↗</span>'
-      card.querySelector('small').textContent = row.category
-      card.querySelector('strong').textContent = row.title
-      card.querySelector('p').textContent = row.output
-      card.querySelector('span:last-child small').textContent = row.runtime
-      card.onclick = () => showMethod(row)
-      return card
-    }),
-  )
-  $('methodStatus').textContent = results.length ? '' : '没有匹配的方法，试试其他关键词或分类。'
+  for (const b of $('methodFilters').children) b.setAttribute('aria-pressed', b.textContent === category)
+  const models = view === 'models',
+    works = view === 'works'
+  const items = models ? resources : works ? songs : methods || []
+  const cards = []
+  for (const row of items) {
+    const groups = models ? row.tasks.map((t) => jobs[t]) : [works ? roles[row.role] : row.category]
+    const search = JSON.stringify([
+      row,
+      groups,
+      ...(row.models || []).map((id) => resources.find((m) => m.id === id)?.name),
+    ]).toLowerCase()
+    if ((category !== '全部' && !groups.includes(category)) || !terms.every((t) => search.includes(t)))
+      continue
+    const card = document.createElement('button')
+    if (row.id !== 'voice-record') card.setAttribute('aria-haspopup', 'dialog')
+    const group = scenarios.find((g) => g.name === row.category)
+    card.innerHTML =
+      '<span>' +
+      (works ? '<img alt="">' : icon(group?.icon || 'M3 12v2m4-8v12m5-16v20m5-16v12m4-8v4')) +
+      '<small></small></span><strong></strong><p></p><span><small></small><b></b></span>'
+    if (works) card.querySelector('img').src = art(row)
+    card.querySelector('small').textContent = groups.join(' · ')
+    card.querySelector('strong').textContent = models ? row.name : row.title
+    card.querySelector('p').textContent = models
+      ? row.tag
+      : works
+        ? [row.artist, row.bpm + ' BPM', row.key].filter(Boolean).join(' · ')
+        : row.output
+    card.querySelector('span:last-child small').textContent = models
+      ? row.status
+      : works
+        ? '六轨工程'
+        : row.runtime
+    card.querySelector('b').textContent = works
+      ? '打开作品 ↗'
+      : models
+        ? '查看用法 ↗'
+        : row.id === 'voice-record'
+          ? '打开录音稿 ↗'
+          : '查看步骤 ↗'
+    card.onclick = () =>
+      works
+        ? showWork(row)
+        : models
+          ? showResource(row)
+          : row.id === 'voice-record'
+            ? (location.hash = 'record')
+            : showMethod(row)
+    cards.push(card)
+  }
+  $('methodGrid').replaceChildren(...cards)
+  $('methodStatus').textContent = cards.length ? '' : '没有匹配结果，试试其他关键词或分类。'
 }
-function showMethod(row) {
+function showWork(song) {
+  show(
+    '<small id="workRole"></small><h2 id="workTitle"></h2><p id="workInfo"></p><div class="startActions"><button id="openProject" class="orange">分轨试听</button><button id="workAction" class="thin"></button></div>',
+  )
+  $('workRole').textContent = roles[song.role]
+  $('workTitle').textContent = song.title
+  $('workInfo').textContent = [song.artist, song.bpm + ' BPM', song.key].filter(Boolean).join(' · ')
+  $('openProject').dataset.open = song.id
+  $('workAction').textContent =
+    song.role === 'release' ? '成品展示 ↗' : song.role === 'collab' ? '交给 Agent' : '换声方法 ↗'
+  $('workAction').onclick = async () => {
+    if (song.role === 'release') location.hash = 'releases'
+    else if (song.role === 'collab')
+      copyAndClose(
+        '请用 music_stage(' +
+          JSON.stringify({ project: song.id, stage: song.stage }) +
+          ') 核对工程与权限。' +
+          song.request,
+      )
+    else {
+      const btn = $('workAction')
+      await loadMethods()
+      if (!btn.isConnected || !$('sheet').open) return
+      if (methods)
+        showMethod(
+          methods.find((r) => r.id === 'voice-cover'),
+          song,
+        )
+      else notify('暂时无法读取方法')
+    }
+  }
+}
+function showResource(model) {
+  show(
+    '<small id="modelStatus"></small><h2 id="modelName"></h2><p id="modelHow"></p><p id="modelLimit"></p><div class="startActions"><button class="orange" id="copyModel">复制给 Agent</button><a id="modelDocs" target="_blank" rel="noopener noreferrer">官方资料 ↗</a><button id="relatedMethods">相关方法</button></div>',
+  )
+  $('modelName').textContent = model.name
+  $('modelStatus').textContent = model.status + ' · 目录信息'
+  $('modelHow').textContent = model.how
+  $('modelLimit').textContent = model.limit
+  $('modelDocs').href = model.url
+  $('relatedMethods').hidden = ['cosy', 'tts'].includes(model.id)
+  $('relatedMethods').onclick = () => {
+    $('sheet').close()
+    category = '全部'
+    location.hash = 'methods'
+    openLibrary('methods')
+    $('methodQuery').value = model.name
+    renderMethods()
+  }
+  $('copyModel').onclick = () =>
+    copyAndClose(
+      [
+        '我想了解 ' + model.name + ' 的用法。先确认用途、现有素材和授权。',
+        model.id === 'seedvc'
+          ? '请参考官方项目 ' + model.url + '。它是独立扩展资料，先查是否已有可用环境。'
+          : '用 search_music_methods(' +
+            JSON.stringify({ query: model.name.split(' ')[0] }) +
+            ') 检索，结合 plan_music 评估可用方案。',
+        model.how,
+        model.limit,
+        '用本机 Worker 或 Infra MCP 核对硬件和工具，目录记录不代表已安装。仅提供方案，未经另行确认不得下载模型、上传音频、付款或启动任务。',
+      ].join('\n'),
+    )
+}
+function showMethod(row, song) {
   show(`<small id="methodMeta"></small><h2 id="methodTitle"></h2>
     <p><b>准备　</b><span id="methodInput"></span></p>
     <ol id="methodSteps"></ol>
     <p><b>产出　</b><span id="methodOutput"></span></p>
     <p><b>验收　</b><span id="methodCheck"></span></p>
+    <div id="methodModels" class="startActions"></div>
     <div class="startActions"><button class="orange" id="useMethod">复制给 Agent</button>
     <button id="methodSetup">接入 MCP ↗</button></div>`)
   $('methodMeta').textContent = row.category + '　/　' + row.runtime
-  $('methodTitle').textContent = row.title
+  $('methodTitle').textContent = (song ? '《' + song.title + '》 · ' : '') + row.title
   $('methodInput').textContent = row.input
   $('methodOutput').textContent = row.output
   $('methodCheck').textContent = row.check
@@ -237,6 +396,19 @@ function showMethod(row) {
     item.textContent = step
     $('methodSteps').append(item)
   }
+  for (const id of row.models || []) {
+    const model = resources.find((m) => m.id === id)
+    if (!model) continue
+    const b = document.createElement('button')
+    b.textContent = model.name
+    b.onclick = () => showResource(model)
+    $('methodModels').append(b)
+  }
+  if (row.id === 'voice-train')
+    $('methodModels').insertAdjacentHTML(
+      'afterbegin',
+      '<a href="#record">照稿录音 ↗</a><a href="#voices">我的声音 ↗</a>',
+    )
   $('methodSetup').onclick = setup
   $('useMethod').onclick = () =>
     copyAndClose(
@@ -244,7 +416,7 @@ function showMethod(row) {
         '制作方法「' +
           row.title +
           '」。调用 music_scenario(' +
-          JSON.stringify({ intent: row.intent }) +
+          JSON.stringify({ intent: row.intent, project: song?.id }) +
           ') 查询工序。',
         '若已接入本机 atlas-music-worker，调用 search_music_workflows(' +
           JSON.stringify({ method_id: row.id }) +
@@ -553,26 +725,46 @@ $('replace').onclick = () => {
   $('original').onclick = () => replace(null)
 }
 const voiceUI = createVoices({ deck, show, notify, icon, copy })
+const recorder = createRecorder({
+  pcm,
+  importTake: voiceUI.importTake,
+  notify,
+  onCopy: (row) =>
+    copy(
+      '请先调用 music_scenario({"intent":"用自己的声线试唱"})。录音稿地址 https://xatlas-ai.github.io/xatlas-music/#record 。' +
+        row.prompt +
+        '\n' +
+        row.scripts.map((s) => s.title + ' · ' + s.hint + '\n' + s.text).join('\n'),
+    ),
+})
 function route() {
   closeSongs()
   if ($('sheet').open) $('sheet').close()
   let page = location.hash.slice(1)
+  const tab = Object.hasOwn(sections, page) ? page : null
+  if (tab) page = 'methods'
+  if (page !== 'record') recorder.leave()
   if (!routes.includes(page)) page = 'tasks'
   voiceUI.leave(page)
-  if (page === 'releases' || page === 'voices') {
+  if (page === 'record') master?.pause()
+  if (page === 'releases' || page === 'voices' || page === 'record') {
     mini = false
     deck.pause()
   } else master?.pause()
   if (['tasks', 'methods'].includes(page) && (deck.playing || deck.queued)) mini = true
-  for (const id of routes) $(id).hidden = id !== page
+  for (const id of routes) $(id === 'record' ? 'readStudio' : id).hidden = id !== page
   for (const a of document.querySelectorAll('nav a')) {
-    if (a.hash === '#' + (page === 'methods' ? 'tasks' : page)) {
+    if (a.hash === '#' + (['record', 'methods'].includes(page) ? 'tasks' : page)) {
       a.setAttribute('aria-current', 'page')
       document.title = a.textContent + ' · Music Atlas'
     } else a.removeAttribute('aria-current')
   }
   if (page === 'methods') {
-    document.title = '制作方法库 · Music Atlas'
+    document.title = sections[tab] + ' · Music Atlas'
+    openLibrary(tab)
+  }
+  if (page === 'record') {
+    document.title = '照稿录音 · Music Atlas'
     loadMethods()
   }
   document.body.classList.toggle('club', page === 'player')
@@ -592,6 +784,7 @@ window.addEventListener('hashchange', route)
 document.addEventListener('keydown', (e) => {
   if (
     e.code === 'Space' &&
+    $('readStudio').hidden &&
     $('voices').hidden &&
     !$('sheet').open &&
     e.target === document.body &&

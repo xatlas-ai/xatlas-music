@@ -8,6 +8,7 @@ from pydantic import StrictBool
 
 # Load native libraries before the Windows MCP stdio reader starts.
 import cover_render
+import recording_check
 
 
 def methods(query="", method_id=None):
@@ -29,6 +30,13 @@ def register(mcp, library, run_worker):
     def search_music_workflows(query: str = "", method_id: str | None = None) -> dict:
         """查制作方法、输入、步骤、工具与验收条件。只读，不扫描档案。用 method_id=voice-cover 查询整曲换声。"""
         return methods(query, method_id)
+
+    @mcp.tool()
+    def check_voice_recordings(voice: str, authorized: StrictBool) -> dict:
+        """用户同意检查该档案后，按 RVC 训练规则预估本机录音的有效分片数、音量和有声音高。只读，不训练、不上传。"""
+        if authorized is not True:
+            raise ValueError("请先确认录音使用权限和预检范围")
+        return recording_check.check_recordings(library, voice)
 
     @mcp.tool()
     def inspect_cover_project(project: str) -> dict:

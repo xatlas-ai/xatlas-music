@@ -12,6 +12,7 @@ from scipy.signal import resample_poly
 
 import cover_render as audio
 import cover_tools
+import recording_check
 
 
 class TestCover(unittest.TestCase):
@@ -30,6 +31,24 @@ class TestCover(unittest.TestCase):
         self.assertEqual(cover_tools.methods("RVC 长音频")["workflows"][0]["id"], "voice-cover")
         with self.assertRaises(ValueError):
             cover_tools.methods(method_id="unknown")
+
+    def test_voice_recording_gates(self):
+        library = Mock()
+        library.profile.return_value = self.root
+        library.inspect_profile.return_value = dict(prepared=False, model=False, resume=False)
+        folder = self.root / "data" / "recordings"
+        folder.mkdir(parents=True)
+        with self.assertRaises(ValueError):
+            recording_check.check_recordings(library, "test")
+        sf.write(folder / "silent.wav", np.zeros(24000 * 10), 24000)
+        sr = 24000
+        t = np.arange(60 * sr) / sr
+        sf.write(folder / "test.wav", 0.16 * np.sin(2 * np.pi * 180 * t), sr)
+        result = recording_check.check_recordings(library, "test")
+        self.assertEqual(result["usable"], 12)
+        self.assertEqual(result["quiet"], 2)
+        self.assertTrue(result["enough_clips"])
+        self.assertNotIn(str(folder), json.dumps(result))
 
     def test_inspect(self):
         with self.assertRaises(ValueError):

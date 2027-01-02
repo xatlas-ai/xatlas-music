@@ -7,8 +7,8 @@
     <title>音乐共创 · Music Atlas</title>
     <link rel="icon" href="data:," />
     <link rel="alternate" href="./llms.txt" type="text/plain" />
-    <link rel="stylesheet" href="./studio.css?v=6" />
-    <script type="module" src="./studio.js?v=6"></script>
+    <link rel="stylesheet" href="./studio.css?v=7" />
+    <script type="module" src="./studio.js?v=7"></script>
   </head>
   <body>
     <header>
@@ -51,8 +51,12 @@
             >贡献方法 ↗</a
           >
         </div>
+        <div class="libTabs" aria-label="创作资料库">
+          <a href="#methods">制作方法</a><a href="#models">模型与工具</a><a href="#voices">我的声音</a
+          ><a href="#works">作品库</a>
+        </div>
         <div class="methodBar">
-          <h1>制作方法库</h1>
+          <h1 id="libraryTitle">制作方法库</h1>
           <input
             id="methodQuery"
             type="search"
@@ -63,6 +67,45 @@
         <div id="methodFilters" role="group" aria-label="按创作方向筛选"></div>
         <div id="methodGrid"></div>
         <p role="status" id="methodStatus"></p>
+      </section>
+      <section id="readStudio" hidden>
+        <div class="line">
+          <a href="#methods">← 制作方法库</a><button id="saveScript" class="thin">下载录音稿 ↓</button>
+        </div>
+        <div id="readLayout">
+          <div class="readMain">
+            <div class="line"><small>我的声音　/　录音稿</small><b id="readCount"></b></div>
+            <h1 id="readTitle">正在加载录音稿…</h1>
+            <p id="readHint"></p>
+            <p id="readText"></p>
+            <audio id="review" controls hidden></audio>
+            <div class="recButtons">
+              <button class="thin" id="readPrev">上一段</button>
+              <button class="orange" id="recordToggle" disabled>开始录音</button>
+              <button class="thin" id="readNext" disabled>下一段</button>
+              <button id="removeTake" hidden>删掉这段</button>
+            </div>
+            <p id="readStatus" role="status"></p>
+          </div>
+          <aside class="readSide">
+            <b id="readTotal">0 段 · 0:00 已录</b>
+            <progress id="readProgress" max="120" value="0" aria-label="两分钟录音目标"></progress>
+            <div id="readList"></div>
+            <p>先录满 2 分钟。训练前还需筛出至少 12 个有效片段。</p>
+            <div class="recButtons">
+              <button class="dark" id="saveTakes" disabled>下载 WAV ↓</button>
+              <button id="importTakes" class="thin" disabled>导入我的声音</button>
+            </div>
+            <button id="clearTakes" disabled>清空录音</button>
+          </aside>
+        </div>
+        <div class="recNotes">
+          <p>
+            麦克风离嘴约一掌，关闭伴奏和混响。录音只在当前标签页暂存，刷新或关闭前请下载。<br />
+            在本机版「我的声音」导入 WAV，选择「训练声线 · 单人干声」。已配对时可直接导入。
+          </p>
+          <button id="copyRecord" class="thin">复制给 Agent</button>
+        </div>
       </section>
       <section id="releases" hidden>
         <div class="line">
@@ -75,6 +118,7 @@
           <h1>我的声音</h1>
           <div id="voiceActions"></div>
         </div>
+        <div class="voiceLinks"><a href="#record">照稿录音 ↗</a><a href="#methods">制作方法库 ↗</a></div>
         <div id="voiceBody"></div>
         <div id="voiceTask" hidden role="status"></div>
         <div id="voiceResult" hidden></div>

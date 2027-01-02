@@ -41,6 +41,8 @@
 
 网页和本机 Worker 使用同一份[方法清单](./worker/workflows.json)。可以按场景、关键词或工具名检索，打开方法查看输入、步骤和验收要点。[贡献方法](https://github.com/xatlas-ai/xatlas-music/issues/new?template=music-method.yml)只需提交可复现的流程，审核后再更新清单。请勿提交私有音频、声线或本地路径。
 
+[照稿录音](https://xatlas-ai.github.io/xatlas-music/#record)提供十段中文训练稿，支持本地回听、重录和下载 WAV。录音只在当前标签页暂存。配对后的离线版可导入声线档案并检查训练素材。[模型与工具](https://xatlas-ai.github.io/xatlas-music/#models)提供用途和限制，[作品库](https://xatlas-ai.github.io/xatlas-music/#works)可按分轨参考、开放合作和成品筛选。
+
 整曲换声、多伴奏对比和本机试听页需要[本机 Worker 扩展](./worker/README.md)。签名包不含推理环境。
 
 ## MCP 2.19.1
