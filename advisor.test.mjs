@@ -72,7 +72,7 @@ test('standalone MCP responds over stdio and rejects invalid inputs', () => {
   const roster = results[7].structuredContent.songs
   assert.equal(roster.length, 6)
   assert.deepEqual(
-    roster.filter((s) => s.local).map((s) => [s.id, s.bars, s.labels.length]),
+    roster.filter((s) => s.separated).map((s) => [s.id, s.bars, s.labels.length]),
     [
       ['Q21', 88, 6],
       ['JSH', 81, 6],
@@ -124,5 +124,18 @@ test('voice plans refer to a private worker and do not execute', () => {
     assert.equal(route.execution.routes.cuda, 'cuda-atlas')
     assert.equal(route.execution.execute.tool, 'run_voice_job')
     assert.equal(route.execution.execute.requires.includes('authorized'), true)
+  }
+})
+
+test('public player ships all three songs with six stems and a release master', async () => {
+  const { playerSongs, lanes } = await import('./music-advisor.mjs')
+  const { stat } = await import('node:fs/promises')
+  for (const song of playerSongs) {
+    const assets = ['cover.webp', ...lanes.map(([id]) => id + '.mp3')]
+    if (song.role === 'release') assets.push('master.mp3')
+    for (const file of assets) {
+      const path = new URL('./audio/' + song.id + '/' + file, import.meta.url)
+      assert.ok((await stat(path)).size > 1000, path.pathname)
+    }
   }
 })

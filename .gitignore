@@ -1,7 +1,8 @@
-
-# Local listening sessions
-/audio/Q21/
-/audio/JSH/
+# Personal recordings, voice models and local jobs
+/profiles/
+/models/
+/runs/
+/outputs/
 
 # Withdrawn demo
 /audio/A1/

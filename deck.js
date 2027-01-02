@@ -1,4 +1,4 @@
-import { lanes, mixRecipe } from './music-advisor.mjs'
+import { lanes, mixRecipe } from './music-advisor.mjs?v=3'
 
 const $ = (id) => document.getElementById(id)
 export const asset = (id, name) => window.musicFiles?.[id + '/' + name] ?? './audio/' + id + '/' + name
@@ -46,6 +46,7 @@ export function createDeck(onChange, onEnd) {
     sources = [],
     nodes = [],
     ready = false,
+    loading = false,
     playing = false,
     request = 0
   let position = 0,
@@ -141,7 +142,7 @@ export function createDeck(onChange, onEnd) {
       const buttons = row.querySelectorAll('button'),
         slider = row.querySelector('input'),
         output = row.querySelector('output')
-      if (current.local && detailed && first === 1)
+      if (current.separated && detailed && first === 1)
         row.querySelector('b').title = '分离人声减去近干声，含混响和分离残留'
       buttons.forEach(
         (b, j) =>
@@ -295,6 +296,11 @@ export function createDeck(onChange, onEnd) {
   function play() {
     init()
     ctx.resume()
+    if (loading) {
+      autoStart = true
+      onChange()
+      return
+    }
     if (!ready || playing) return
     if (position >= duration - 0.001 || (loop && position >= end)) position = loop ? start : 0
     const when = ctx.currentTime + 0.025
@@ -324,7 +330,7 @@ export function createDeck(onChange, onEnd) {
     if (resume) play()
     else paint()
   }
-  async function load(song, autoplay = false) {
+  async function load(song, autoplay = false, fraction = 0) {
     init()
     endTrial(false)
     autoStart = autoplay
@@ -339,15 +345,17 @@ export function createDeck(onChange, onEnd) {
     position = 0
     current = song
     ready = false
+    loading = true
     duration = song.frames ? song.frames / 44100 : (16 * 240) / song.bpm
+    position = duration * Math.min(1, Math.max(0, fraction))
     const bars = song.bars || 16
-    $('modes').querySelector('[data-mode=dry]').textContent = song.local ? '近干声' : '干声'
+    $('modes').querySelector('[data-mode=dry]').textContent = song.separated ? '近干声' : '干声'
     const ruler = $('ruler')
-    ruler.innerHTML = song.local
+    ruler.innerHTML = song.separated
       ? [0, 1, 2, 3].map((i) => '<span>' + clock((duration * i) / 4) + '</span>').join('')
       : '<span>01　前奏</span><span>05　主歌</span><span>13　尾奏</span>'
-    ruler.style.gridTemplateColumns = song.local ? 'repeat(4,1fr)' : ''
-    $('surface').style.backgroundSize = song.local ? 800 / bars + '% 100%, ' + 1600 / bars + '% 100%' : ''
+    ruler.style.gridTemplateColumns = song.separated ? 'repeat(4,1fr)' : ''
+    $('surface').style.backgroundSize = song.separated ? 800 / bars + '% 100%, ' + 1600 / bars + '% 100%' : ''
     loop = false
     size = 0
     range()
@@ -360,13 +368,18 @@ export function createDeck(onChange, onEnd) {
     apply(mixes.get(song.id) ?? mixRecipe({ project: song.id }))
     paint()
     onChange()
-    status('正在载入六条分轨…')
+    let decoded = 0
+    status('正在准备分轨 · 0/6')
     try {
       const items = await Promise.all(
         ids.map(async (id) => {
           const res = await fetch(asset(song.id, id + '.mp3'), { signal: abort.signal })
           if (!res.ok) throw Error(id)
-          return ctx.decodeAudioData(await res.arrayBuffer())
+          const data = await res.arrayBuffer()
+          if (token !== request) return
+          const track = await ctx.decodeAudioData(data)
+          if (token === request && loading) status('正在准备分轨 · ' + ++decoded + '/6')
+          return track
         }),
       )
       if (token !== request) return
@@ -376,13 +389,17 @@ export function createDeck(onChange, onEnd) {
       duration = Math.min(duration, ...items.map((b) => b.duration))
       range()
       draw()
+      loading = false
       ready = true
-      status(song.local ? 'AI 分轨 · 近干声为去混响估计' : '六轨同步 · 点击波形定位')
+      status(song.separated ? 'AI 分轨 · 近干声为去混响估计' : '六轨同步 · 点击波形定位')
       if (autoStart) play()
       else onChange()
     } catch (err) {
       if (token === request) {
-        status('加载失败，请点播放重试')
+        abort.abort()
+        loading = false
+        autoStart = false
+        status('分轨下载失败，点播放重试')
         onChange(true)
       }
     }
@@ -623,6 +640,12 @@ export function createDeck(onChange, onEnd) {
     },
     get playing() {
       return playing
+    },
+    get loading() {
+      return loading
+    },
+    get queued() {
+      return loading && autoStart
     },
     get ready() {
       return ready

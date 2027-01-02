@@ -542,7 +542,7 @@ export const songs = [
     key: '调性待定',
     bars: 88,
     frames: 10348800,
-    local: true,
+    separated: true,
     role: 'reference',
     stage: 'analyze',
     request: '对比近干声和分离人声，听清换气与句尾。',
@@ -558,7 +558,7 @@ export const songs = [
     key: 'C 大调（估）',
     bars: 81,
     frames: 9529834,
-    local: true,
+    separated: true,
     role: 'release',
     stage: 'mix',
     request: '独听贝斯和钢琴，再加回鼓组与双人演唱。',
@@ -849,14 +849,14 @@ function stagePlan({ stage, project, policy = 'local' }) {
       sampleRate: 44100,
       start: 0,
       bars: song?.bars ?? 16,
-      verse: song?.local ? undefined : [5, 12],
+      verse: song?.separated ? undefined : [5, 12],
       frames: song?.frames,
     },
     sources: song
       ? Object.fromEntries(
           [
             ...lanes.map((l) => l[0]),
-            ...(song.role === 'release' ? ['master'] : song.local ? [] : ['mix']),
+            ...(song.role === 'release' ? ['master'] : song.separated ? [] : ['mix']),
           ].map((k) => [k, 'audio/' + project + '/' + k + '.mp3']),
         )
       : undefined,
