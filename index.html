@@ -7,8 +7,8 @@
     <title>音乐共创 · Music Atlas</title>
     <link rel="icon" href="data:," />
     <link rel="alternate" href="./llms.txt" type="text/plain" />
-    <link rel="stylesheet" href="./studio.css?v=4" />
-    <script type="module" src="./studio.js?v=4"></script>
+    <link rel="stylesheet" href="./studio.css?v=5" />
+    <script type="module" src="./studio.js?v=5"></script>
   </head>
   <body>
     <header>
@@ -28,7 +28,13 @@
     <main class="wrap">
       <section id="tasks" hidden>
         <div id="feature"></div>
-        <div class="directions" aria-label="选择音乐创作场景" id="directions"></div>
+        <div class="startRow">
+          <button id="quickStart" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-12h-7z" /></svg>
+            便捷开始
+          </button>
+          <div class="directions" aria-label="选择音乐创作场景" id="directions"></div>
+        </div>
         <div class="line">
           <h2>开放合作 <small id="workCount"></small></h2>
         </div>

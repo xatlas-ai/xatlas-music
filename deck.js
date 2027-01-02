@@ -1,5 +1,5 @@
 import { channel, neutral, splice } from './engine.mjs?v=4'
-import { installBench } from './workbench.js?v=4'
+import { installBench } from './workbench.js?v=5'
 import { lanes, mixRecipe } from './music-advisor.mjs?v=4'
 
 const $ = (id) => document.getElementById(id)

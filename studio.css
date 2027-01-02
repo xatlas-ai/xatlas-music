@@ -355,16 +355,37 @@ nav a[aria-current]:after {
   border-color: #ff743b;
   color: white;
 }
-.directions {
+.startRow {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: 1fr 6fr;
   margin-top: 18px;
   background: white;
   border: 1px solid var(--line);
   border-radius: 14px;
   overflow: hidden;
 }
-.directions button {
+.directions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+#quickStart {
+  color: #c83f13;
+  background: #fff1e9;
+  border-right: 1px solid #ffdfcd;
+}
+#quickStart:hover {
+  background: #ffe3d3;
+}
+#quickStart svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke-width: 1;
+}
+.startRow button:focus-visible {
+  outline-offset: -4px;
+}
+.startRow button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -390,6 +411,31 @@ nav a[aria-current]:after {
 .actions button:hover {
   background: #fff6f1;
   color: #d14417;
+}
+.quickGoal {
+  display: block;
+  font-weight: 600;
+  margin: 22px 0 14px;
+}
+.quickGoal textarea {
+  display: block;
+  margin-top: 9px;
+  font: inherit;
+  font-weight: 400;
+}
+#dialogBody .startActions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#manualSetup {
+  color: var(--dim);
+  font-size: 13px;
+  padding: 8px;
+}
+#manualSetup:hover {
+  color: var(--accent);
 }
 .actions button {
   display: flex;
@@ -1093,7 +1139,7 @@ textarea {
     padding: 0 10px;
     font-size: 13px;
   }
-  .directions button {
+  .startRow button {
     flex-direction: column;
     gap: 4px;
     font-size: 13px;
@@ -1184,9 +1230,30 @@ textarea {
   .eyeline {
     font-size: 10px;
   }
-  .directions {
-    grid-template-columns: repeat(3, 1fr);
+  .startRow {
+    grid-template-columns: minmax(0, 1fr);
     margin-top: 12px;
+  }
+  #quickStart {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 0 15px;
+    gap: 7px;
+    height: 44px;
+    border: 0;
+    border-bottom: 1px solid #ffdfcd;
+  }
+  #quickStart::after {
+    content: '↗';
+    margin-left: auto;
+    font-size: 16px;
+  }
+  #quickStart svg {
+    width: 16px;
+    height: 16px;
+  }
+  .directions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .directions button {
     font-size: 12px;

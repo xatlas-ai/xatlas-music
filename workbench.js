@@ -817,7 +817,7 @@ export function installBench(d) {
         '接入 Agent': () => $('connect').click(),
       },
     )
-    $('brief').value = task
+    $('brief').value = d.agentText(task)
   })
   return { sync, mixer, select: d.select, importEdit }
 }

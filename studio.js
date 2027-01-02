@@ -1,6 +1,6 @@
 import { createVoices } from './voices.js'
 import { playerSongs as library, scenarios, lanes } from './music-advisor.mjs?v=4'
-import { asset, createDeck, wave, clock } from './deck.js?v=4'
+import { asset, createDeck, wave, clock } from './deck.js?v=5'
 
 const $ = (id) => document.getElementById(id)
 const params = new URLSearchParams(location.search)
@@ -21,7 +21,17 @@ const find = (id) => songs.find((s) => s.id === id)
 let featured = demos[0],
   mini = false,
   timer
-const deck = createDeck(refresh, refresh, { show, notify, copy })
+const mcpSetup = [
+  '请先安装并验证 Music Atlas MCP，验证成功后才能处理音乐任务。',
+  '1. 检查当前 Agent 客户端是否已接入 Music Atlas MCP（music-advisor）。已接入则复用，不重复安装。',
+  '2. 若未接入，检查 Node.js 22 或更高版本，下载官方文件到本机固定目录，保留文件名 music-advisor.mjs。',
+  'https://xatlas-ai.github.io/xatlas-music/music-advisor.mjs',
+  '在当前客户端注册本地 stdio MCP 服务 music-advisor，命令为 node，唯一参数为该文件的绝对路径。保留其他服务配置，按需重新加载客户端。',
+  '3. 必须通过该 MCP 实际调用 music_projects({})，确认返回工程 B3、Q21、JSH 和创作场景。简要报告验证结果。',
+  '若无法安装、缺少权限、需要重启或验证失败，请停在接入步骤，说明原因和下一步。不得跳过 MCP、模拟调用或改用其他方式完成任务。',
+].join('\n')
+const agentText = (task) => mcpSetup + '\n\n验证成功后执行以下任务。\n' + task
+const deck = createDeck(refresh, refresh, { show, notify, copy, agentText })
 function notify(msg) {
   clearTimeout(timer)
   $('toast').textContent = msg
@@ -36,20 +46,45 @@ $('close').onclick = () => $('sheet').close()
 $('sheet').onclick = (e) => {
   if (e.target === $('sheet') && e.clientX < $('sheet').getBoundingClientRect().left) $('sheet').close()
 }
+function copyAndClose(task) {
+  $('sheet').close()
+  return copy(task)
+}
+$('quickStart').onclick = () => {
+  show(`<h2>便捷开始</h2>
+    <p>复制指令给你的 Agent，它会先安装并验证 Music Atlas MCP。已接入的设备会直接验证。</p>
+    <label class="quickGoal">想做什么？<textarea id="goal" rows="3" maxlength="600" placeholder="例如，给《底牌》编一条鼓轨，导出 MIDI"></textarea></label>
+    <div class="startActions"><button class="orange" id="copyStart">复制给 Agent</button>
+    <button id="manualSetup">手动接入 ↗</button></div>`)
+  $('manualSetup').onclick = setup
+  $('copyStart').onclick = () => {
+    const goal = $('goal').value.trim()
+    copyAndClose(
+      [
+        goal ? '创作目标为「' + goal + '」。' : '请先询问我想做什么音乐、手上有什么素材，再继续。',
+        '从 music_projects 返回的场景中匹配需求，通过 Music Atlas MCP 调用 music_scenario 查询工序，再用 search_music_methods 查找合适的方法。先核对设备、素材和授权，上传、付费或发布前单独确认。',
+      ].join('\n'),
+    )
+  }
+}
 function setup() {
   show(`<span class="label">MUSIC ATLAS　/　MCP</span><h2>连接你的 Agent</h2>
  <p>让助手找工具、单独编鼓，或用 make_player_edit 为选区生成编辑方案。</p>
- <a class="dark" href="${window.musicMcp || './music-advisor.mjs'}" download="music-advisor.mjs">下载音乐 MCP ↓</a>
+ <div class="startActions"><button class="orange" id="copySetup">复制安装指令</button>
+ <a class="thin" href="${window.musicMcp || './music-advisor.mjs'}" download="music-advisor.mjs">下载 MCP ↓</a></div>
  <p>在 MCP 客户端中添加本地 stdio 服务，使用 Node.js 22+。把示例路径换成文件实际位置。</p>
  <pre>{ "command": "node",
   "args": ["D:/Music/music-advisor.mjs"] }</pre>
+ <p>接入后调用 music_projects({})，确认返回 B3、Q21、JSH 三个工程和创作场景。</p>
  <p>音乐 MCP 提供制作方案。训练、换声和配音可在「我的声音」连接本机 Worker 后执行。</p>`)
+  $('copySetup').onclick = () => copyAndClose('列出 Music Atlas MCP 可用的创作方向，等待我选择。')
 }
 $('connect').onclick = setup
-async function copy(text) {
+async function copy(task) {
+  const text = agentText(task)
   try {
     await navigator.clipboard.writeText(text)
-    notify('已复制给 Agent 的内容')
+    notify('已复制，包含 Music Atlas MCP 安装与验证指令')
   } catch {
     show('<h2>复制给 Agent</h2><textarea id="fallback" rows="7" readonly></textarea>')
     $('fallback').value = text
@@ -88,7 +123,7 @@ $('directions').innerHTML = scenarios
   .join('')
 function chooseScenario(group) {
   show(
-    `<h2>${group.name}</h2><p>选择任务，复制给 Agent</p><div class="actions">${group.actions.map(([intent], i) => `<button data-intent="${i}">${intent}${icon('M8 8h12v13H8zM4 16V3h12')}</button>`).join('')}</div>${group.name === '人声制作' ? '<button class="dark" id="voiceLibrary">我的声音 · 本机训练与换声 ↗</button>' : ''}`,
+    `<h2>${group.name}</h2><p>选择任务复制给 Agent，指令已包含 Music Atlas MCP 安装与验证。</p><div class="actions">${group.actions.map(([intent], i) => `<button data-intent="${i}">${intent}${icon('M8 8h12v13H8zM4 16V3h12')}</button>`).join('')}</div>${group.name === '人声制作' ? '<button class="dark" id="voiceLibrary">我的声音 · 本机训练与换声 ↗</button>' : ''}`,
   )
   if ($('voiceLibrary'))
     $('voiceLibrary').onclick = () => {
@@ -110,7 +145,7 @@ function chooseScenario(group) {
             : []),
           '调用 music_scenario(' +
             JSON.stringify({ intent }) +
-            ') 查询步骤。先确认已有素材、授权和本机能力，缺工具时给出可行替代方案。上传、付费或发布前单独确认。',
+            ') 查询步骤。先确认已有素材、授权和本机能力，若缺少制作工具，通过 Music Atlas MCP 查找替代方案。上传、付费或发布前单独确认。',
         ].join('\n'),
       )
     }
@@ -370,7 +405,7 @@ $('recipe').onclick = () => {
   show(`<span class="label">MIX　/　${deck.song.id}</span><h2>导入混音方案</h2>
  <p>可粘贴 Agent 返回的选区编辑或六轨混音方案。下方是当前六轨音量。</p>
  <textarea id="json" rows="7" aria-label="混音 JSON"></textarea><p id="err" role="alert"></p>
- <div class="heroBtns"><button class="dark" id="apply">应用方案</button><button class="thin" id="copy">复制方案</button></div>`)
+ <div class="heroBtns"><button class="dark" id="apply">应用方案</button><button class="thin" id="copy">复制给 Agent</button></div>`)
   $('json').value = JSON.stringify(deck.recipe(), null, 2)
   $('apply').onclick = () => {
     try {
@@ -380,7 +415,11 @@ $('recipe').onclick = () => {
       $('err').textContent = e.message
     }
   }
-  $('copy').onclick = () => copy($('json').value)
+  $('copy').onclick = () =>
+    copyAndClose(
+      '通过 Music Atlas MCP 检查以下混音参数，保留未修改的音轨，返回可导入播放器的 JSON。\n' +
+        $('json').value,
+    )
 }
 $('replace').onclick = () => {
   const s = deck.song
