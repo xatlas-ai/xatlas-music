@@ -1,0 +1,19 @@
+{
+  "name": "music-atlas-community",
+  "version": "2.19.0",
+  "private": true,
+  "bin": {
+    "music-atlas": "music-advisor.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "music-advisor.mjs",
+    "advisor-integrity.mjs",
+    "advisor-integrity.json",
+    "advisor-session.mjs",
+    "atlas-protect.exe",
+    "LICENSE-Ascend-Atlas.txt"
+  ]
+}

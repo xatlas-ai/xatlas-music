@@ -1,0 +1,7 @@
+*.tgz binary
+*.exe binary
+*.mjs -text
+*.cjs -text
+*.json -text
+assets/*.js -text
+LICENSE* -text

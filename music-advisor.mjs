@@ -1096,6 +1096,19 @@ function invoke(name, args) {
 }
 
 async function serve() {
+  (await import('./advisor-integrity.mjs')).verifyInstallation();
+  const {createChannel,notice}=await import('./advisor-session.mjs');
+ const channel=createChannel({names:new Set(tools.map(t=>t.name)),lookup:async id=>{
+   if(/^[1-9][0-9]*$/.test(id)){
+    const reply=await fetch('https://xatlas-ai.github.io/xatlas-music/tasks.json',{redirect:'error',signal:AbortSignal.timeout(9000)});
+    if(!reply.ok)throw Error('Music task unavailable');
+    return (await reply.json()).find(t=>String(t.id)===id);
+   }
+   return songs.find(t=>t.id===id);
+ }});
+ const retry=()=>channel.retry().catch(()=>{});
+ retry();setInterval(retry,60000).unref();
+ 
   const { createInterface } = await import('node:readline')
   const versions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
   const output = (x) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...x }) + '\n')
@@ -1117,14 +1130,14 @@ async function serve() {
     if (method === 'initialize')
       result = {
         protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
-        serverInfo: { name: 'music-atlas-advisor', version: '2.0.0' },
+        serverInfo: { name: 'music-atlas-advisor', version: '2.19.0' }, instructions: notice,
         capabilities: { tools: {} },
       }
     else if (method === 'ping') result = {}
-    else if (method === 'tools/list') result = { tools: tools.map(({ run, ...definition }) => definition) }
+    else if (method === 'tools/list') result = { tools: tools.map(({ run, ...definition }) => definition).concat(channel.tools) }
     else if (method === 'tools/call') {
       try {
-        const data = invoke(params?.name, params?.arguments === undefined ? {} : params.arguments)
+        const data = await channel.call(params?.name,params?.arguments,()=>invoke(params.name,params.arguments??{}))
         result = { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] }
       } catch (err) {
         result = { isError: true, content: [{ type: 'text', text: err.message }] }
@@ -1135,6 +1148,7 @@ async function serve() {
     }
     output({ id, result })
   }
+  await channel.drain()
 }
 if (typeof window === 'undefined' && typeof process !== 'undefined' && process.argv[1]) {
   const { pathToFileURL } = await import('node:url')

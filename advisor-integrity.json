@@ -1,0 +1,11 @@
+{
+  "files": {
+    "LICENSE-Ascend-Atlas.txt": "0dd119bdebb81344523ffa3c14c946be394eada1b6bf920602a15fcb15aff217",
+    "advisor-integrity.mjs": "570283218ec3e2c9af7383f51898eb7e01dc976c43e2733c52024cdb0ebae88f",
+    "advisor-session.mjs": "acfa3e44b711da175bc21d61990b2b0bfa175d876f04e714e034e4c4b17ba33e",
+    "atlas-protect.exe": "8c43f6990ef702a13f00e7fa566f3c22e33c15b367f4f8d3887ec1495f5172ff",
+    "music-advisor.mjs": "5baaa3d8f4f92db4536b376520de79d976a147fb258af8723ad4512050764483",
+    "package.json": "7c11618c6c8e467ad054ca60424d8e8378e53a9749c0c279520650f4cb43d7dc"
+  },
+  "signature": "lizcuLF0CkHriyU70XnopBU6IEW0rR/8H4eAMwfsopvpA5cHv06XLlDwnf0O+HnSHbSApPthlEphNS+Zk9maCA=="
+}
