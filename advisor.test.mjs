@@ -64,7 +64,7 @@ test('standalone MCP responds over stdio and rejects invalid inputs', () => {
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line).result)
-  assert.equal(results[1].tools.length, 8)
+  assert.equal(results[1].tools.length, 9)
   assert.ok(results[2].structuredContent.tasks.train)
   assert.ok(results[3].structuredContent.items.some((m) => m.id === 'rvc'))
   assert.equal(results[4].structuredContent.model.id, 'suno')

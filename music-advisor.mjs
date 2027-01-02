@@ -235,7 +235,14 @@ function search({ query = '', task, policy = 'online' } = {}) {
       ),
   )
 }
-function plan({ task = 'song', device = 'unknown', brain = 'chat', policy = 'local', input, brief = '' } = {}) {
+function plan({
+  task = 'song',
+  device = 'unknown',
+  brain = 'chat',
+  policy = 'local',
+  input,
+  brief = '',
+} = {}) {
   for (let [k, v] of [
     [tasks, task],
     [devices, device],
@@ -402,7 +409,9 @@ function plan({ task = 'song', device = 'unknown', brain = 'chat', policy = 'loc
       '可用浏览器完成，Agent 负责整理歌词和风格提示。',
       [
         '先核对套餐、额度及使用权，只准备文字。',
-        task === 'beat' ? '打开 Create，选纯音乐，填风格和 BPM。' : '打开 Create 的 Custom，分别填歌词和风格。',
+        task === 'beat'
+          ? '打开 Create，选纯音乐，填风格和 BPM。'
+          : '打开 Create 的 Custom，分别填歌词和风格。',
         '手动试听并按许可导出，回到本机再决定是否分轨。',
       ],
       '复制提示词，自行在 Suno 创建。不会自动上传或消费额度。',
@@ -426,7 +435,8 @@ function plan({ task = 'song', device = 'unknown', brain = 'chat', policy = 'loc
         : '请输出依赖清单、输入文件示例和分步命令，供我检查后运行。',
     )
   if (!manual && picked !== 'suno') notes.push('请先列出可用工具和缺少的模型，不要把目录命中当作已经安装。')
-  if (brain === 'chat' && picked !== 'suno') notes.push('请用通俗语言列出手动操作步骤，每一步注明应听到什么。')
+  if (brain === 'chat' && picked !== 'suno')
+    notes.push('请用通俗语言列出手动操作步骤，每一步注明应听到什么。')
   const model = catalog.find((m) => m.id === picked)
   const workerHints = {
     rvc:
@@ -528,7 +538,7 @@ export const lanes = [
   ['fx', '人声效果', '#ffb75d'],
   ['drums', '鼓组', '#86e5ac'],
   ['bass', '808 低音', '#64caff'],
-  ['keys', '和声', '#ae94ff'],
+  ['keys', '和弦铺底', '#ae94ff'],
   ['lead', '主旋律', '#f28bb7'],
 ]
 export const songs = [
@@ -842,7 +852,9 @@ function stagePlan({ stage, project, policy = 'local' }) {
     action,
     project: song,
     task,
-    methods: catalog.filter((m) => ids[stage].includes(m.id) && (policy !== 'local' || !cloud.includes(m.id))),
+    methods: catalog.filter(
+      (m) => ids[stage].includes(m.id) && (policy !== 'local' || !cloud.includes(m.id)),
+    ),
     timeline: {
       bpm: song?.bpm,
       meter: '4/4',
@@ -940,8 +952,47 @@ function drumMidi({ project }) {
   }
 }
 
+export function playerEdit({ project, tracks, first, last, action, db = '0' }) {
+  const song = playerSongs.find((x) => x.id === project)
+  const list = typeof tracks === 'string' ? tracks.split(',') : []
+  const n = Number(db)
+  if (
+    !song ||
+    !list.length ||
+    list.length > 12 ||
+    new Set(list).size !== list.length ||
+    !list.every((id) => lanes.some((l) => l[0] === id) || /^track(?:[789]|1[012])$/.test(id)) ||
+    ![first, last].every((v) => typeof v === 'string' && /^[1-9]\d?$/.test(v)) ||
+    +first > +last ||
+    +last > (song.bars || 16) ||
+    !['gain', 'fadeIn', 'fadeOut', 'silence'].includes(action) ||
+    typeof db !== 'string' ||
+    !db.trim() ||
+    !Number.isFinite(n) ||
+    n < -36 ||
+    n > 12
+  )
+    throw Error('请核对工程、音轨、小节与音量范围')
+  return { version: 2, project, tracks, first, last, action, db: String(n) }
+}
 const projectChoice = { type: 'string', enum: projIDs }
 const tools = [
+  [
+    'make_player_edit',
+    '生成可导入 AI 播放器的局部编辑 JSON。tracks 是逗号分隔的轨道 ID，first 与 last 为首尾小节（从 1 起，均包含）。gain 的 db 为相对增益 -36 至 +12。只返回方案，不执行。',
+    schema(
+      {
+        project: { type: 'string', enum: playerSongs.map((s) => s.id) },
+        tracks: field(120),
+        first: field(2),
+        last: field(2),
+        action: { type: 'string', enum: ['gain', 'fadeIn', 'fadeOut', 'silence'] },
+        db: field(8),
+      },
+      ['project', 'tracks', 'first', 'last', 'action'],
+    ),
+    playerEdit,
+  ],
   [
     'music_projects',
     '列出工程、用途、工序和创作场景。',
@@ -1024,7 +1075,12 @@ function invoke(name, args) {
   const tool = tools.find((t) => t.name === name)
   if (!tool) throw Error('未知工具')
   const { required, properties } = tool.inputSchema
-  if (!args || typeof args !== 'object' || Array.isArray(args) || required.some((k) => !Object.hasOwn(args, k)))
+  if (
+    !args ||
+    typeof args !== 'object' ||
+    Array.isArray(args) ||
+    required.some((k) => !Object.hasOwn(args, k))
+  )
     throw Error('请核对必填参数')
   for (const [k, v] of Object.entries(args)) {
     const spec = properties[k]

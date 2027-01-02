@@ -1,4 +1,6 @@
-import { lanes, mixRecipe } from './music-advisor.mjs?v=3'
+import { channel, neutral, splice } from './engine.mjs?v=4'
+import { installBench } from './workbench.js?v=4'
+import { lanes, mixRecipe } from './music-advisor.mjs?v=4'
 
 const $ = (id) => document.getElementById(id)
 export const asset = (id, name) => window.musicFiles?.[id + '/' + name] ?? './audio/' + id + '/' + name
@@ -14,8 +16,8 @@ export function wave(canvas, bins, color) {
     c.fillRect(i * 3, (h - height) / 2, 2.4, height)
   }
 }
-function waveform(tracks, canvas, color) {
-  const n = 790,
+function waveform(tracks, canvas, color, zoom) {
+  const n = Math.min(5000, 790 * zoom),
     a = tracks[0].getChannelData(0),
     b = tracks[0].getChannelData(tracks[0].numberOfChannels - 1)
   const left = tracks[1]?.getChannelData(0),
@@ -32,7 +34,7 @@ function waveform(tracks, canvas, color) {
     color,
   )
 }
-export function createDeck(onChange, onEnd) {
+export function createDeck(onChange, onEnd, ui) {
   let ctx,
     main,
     mixBus,
@@ -65,19 +67,234 @@ export function createDeck(onChange, onEnd) {
     levels = [],
     abort,
     raf
-  const edits = new Map(),
-    mixes = new Map()
-  let originals = []
+  const sessions = new Map()
+  let originals = [],
+    extras = [],
+    effects = [],
+    markers = {},
+    lyrics = [],
+    zoom = 1,
+    selected = 0,
+    dir = [],
+    cursor = 0
   const ids = lanes.map((l) => l[0])
+  const name = (i) => current.labels?.[i] || lanes[i]?.[1] || extras[i - ids.length]
+  const bar = () => 240 / current.bpm
+  const count = () => current.bars || 16
+  const chosen = () => (loop && size ? [start, end] : [0, duration])
+  const indices = () => buffers.map((_, i) => i)
+  const colors = ['#f1b666', '#c3b2ff', '#8bdadb']
+  const state = () => ({
+    levels: [...levels],
+    muted: [...muted],
+    effects: structuredClone(effects),
+    extras: [...extras],
+    markers: { ...markers },
+    lyrics,
+    changes: buffers.map((buf, i) => (buf === originals[i] ? null : buf)),
+  })
+  function remember(title) {
+    if (!ready || trial) return
+    dir.splice(cursor + 1)
+    dir.push({ ...state(), title })
+    // Bound memory for long, edited stereo stems while sharing unchanged buffers across revisions.
+    const bytes = () =>
+      [...new Set(dir.flatMap((v) => v.changes))].reduce(
+        (n, b) => n + (b ? b.numberOfChannels * b.length * 4 : 0),
+        0,
+      )
+    while (dir.length > 2 && (dir.length > 32 || bytes() > 270e6)) dir.shift()
+    cursor = dir.length - 1
+    bench.sync()
+  }
+  function restore(v) {
+    levels = [...v.levels]
+    muted = new Set(v.muted)
+    solo.clear()
+    mode = 'mix'
+    effects = structuredClone(v.effects)
+    extras = [...v.extras]
+    markers = { ...v.markers }
+    lyrics = v.lyrics
+    buffers = v.changes.map((buf, i) => buf ?? originals[i])
+    selected = Math.min(selected, buffers.length - 1)
+  }
+  function revise(fn, title) {
+    if (!ready || trial) throw Error('请等待加载完成或先结束换声对比')
+    const resume = playing
+    pause()
+    try {
+      fn()
+      mode = 'mix'
+      solo.clear()
+      if (title) remember(title)
+      status(dir[cursor]?.title || title)
+      controls()
+      grid()
+      paint()
+      bench.sync()
+      clearPeak()
+    } finally {
+      if (resume) play()
+    }
+  }
+  function jump(index) {
+    if (!dir[index]) return
+    revise(() => {
+      restore(dir[index])
+      cursor = index
+    })
+    status(dir[index].title)
+  }
+  function insert(audio, label, i = buffers.length) {
+    if (i === buffers.length) {
+      if (extras.length >= 6) throw Error('最多添加 6 条新轨')
+      extras.push(label)
+      levels.push(0)
+      effects.push(neutral())
+    }
+    buffers[i] = audio
+    muted.delete(i)
+    selected = i
+  }
+  const bench = installBench({
+    remove(i) {
+      if (i < 6 || i >= buffers.length) throw Error('只可移除新增音轨')
+      revise(
+        () => {
+          extras.splice(i - 6, 1)
+          levels.splice(i, 1)
+          effects.splice(i, 1)
+          buffers.splice(i, 1)
+          muted = new Set([...muted].filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)))
+          selected = Math.min(selected, buffers.length - 1)
+        },
+        '移除 ' + name(i),
+      )
+    },
+    resolve(v) {
+      return v.changes.map((b, i) => b ?? originals[i])
+    },
+    setMonitor(db) {
+      main.gain.setTargetAtTime(($('master').value / 100) * 10 ** (db / 20), ctx.currentTime, 0.015)
+    },
+    ...ui,
+    get song() {
+      return current
+    },
+    get ctx() {
+      return ctx
+    },
+    get ready() {
+      return ready && !trial
+    },
+    get selected() {
+      return selected
+    },
+    select(i) {
+      selected = i
+      highlight()
+    },
+    get history() {
+      return dir
+    },
+    get cursor() {
+      return cursor
+    },
+    get duration() {
+      return duration
+    },
+    get buffers() {
+      return buffers
+    },
+    get effects() {
+      return effects
+    },
+    get markers() {
+      return markers
+    },
+    get levels() {
+      return levels
+    },
+    get muted() {
+      return muted
+    },
+    get mode() {
+      return solo.size ? 'solo' : mode
+    },
+    get lyrics() {
+      return lyrics
+    },
+    set lyrics(v) {
+      lyrics = v
+    },
+    get playing() {
+      return playing
+    },
+    get trackIds() {
+      return indices().map((i) => ids[i] ?? 'track' + (i + 1))
+    },
+    recipe,
+    name,
+    bar,
+    count,
+    chosen,
+    now,
+    state,
+    restore,
+    insert,
+    jump,
+    revise,
+    remember,
+    update,
+    amp: (...args) => amp(...args),
+    play,
+    pause,
+    seek,
+    setRegion,
+    range,
+    status: (t) => status(t),
+    grid,
+    init,
+    playOnce(from) {
+      loop = false
+      range()
+      seek(from / duration)
+      play()
+    },
+    setZoom(v) {
+      zoom = v
+      grid()
+      if (ready) draw()
+      $('viewport').scrollLeft = ($('surface').clientWidth * now()) / duration - $('viewport').clientWidth / 3
+    },
+    get zoom() {
+      return zoom
+    },
+    get selection() {
+      return loop && size
+        ? { first: Math.round(start / bar()) + 1, last: Math.round(start / bar()) + size }
+        : null
+    },
+  })
   const auditions = { dry: [0], voice: [0, 1], beat: [2, 3, 4, 5], drums: [2], bass: [3], music: [4, 5] }
   function db(i, monitor = true) {
     if (monitor && mode !== 'mix') {
-      if (!auditions[mode].includes(i)) return null
-      if (i === 1 && edits.has(current.id + 'dry') && muted.has(i)) return null
-    } else if (muted.has(i) || (solo.size && !solo.has(i))) return null
+      if (i >= 6) {
+        const role = ['主唱', '双轨', '和声', 'Ad-libs', '录音'].includes(name(i))
+          ? 'voice'
+          : ['打击乐', 'Beat'].includes(name(i))
+            ? 'drums'
+            : name(i) === '808'
+              ? 'bass'
+              : 'music'
+        if ((mode !== role && !(mode === 'beat' && role !== 'voice')) || muted.has(i)) return null
+      } else if (!auditions[mode].includes(i)) return null
+      if (i === 1 && buffers[0] !== originals[0] && muted.has(i)) return null
+    } else if (monitor && solo.size ? !solo.has(i) : muted.has(i)) return null
     return levels[i]
   }
-  const amp = (i) => (db(i) === null ? 0 : 10 ** (db(i) / 20))
+  const amp = (i, monitor = true) => (db(i, monitor) === null ? 0 : 10 ** (db(i, monitor) / 20))
   function now() {
     if (!playing) return position
     const time = Math.max(position, ctx.currentTime - started)
@@ -90,9 +307,23 @@ export function createDeck(onChange, onEnd) {
   }
   function meter() {
     let max = peak
-    for (const channel of meters) {
+    for (const [i, channel] of meters.entries()) {
       channel.getFloatTimeDomainData(meterData)
-      for (const v of meterData) max = Math.max(max, Math.abs(v))
+      let p = 0
+      for (const v of meterData) p = Math.max(p, Math.abs(v))
+      max = Math.max(max, p)
+      $(i ? 'rightLevel' : 'leftLevel').style.transform =
+        'scaleX(' + Math.max(0, Math.min(1, 1 + Math.log10(p) / 3)) + ')'
+    }
+    for (const g of groups) {
+      let p = 0
+      for (const i of g.indices) {
+        const tap = nodes[i]?.meter
+        if (!tap) continue
+        tap.getFloatTimeDomainData(meterData)
+        for (let j = 0; j < tap.fftSize; j++) p = Math.max(p, Math.abs(meterData[j]))
+      }
+      g.row.style.setProperty('--meter', Math.max(0, Math.min(1, 1 + Math.log10(p) / 3)) * 100 + '%')
     }
     if (max <= peak) return
     peak = max
@@ -128,54 +359,69 @@ export function createDeck(onChange, onEnd) {
   function controls() {
     $('channels').replaceChildren()
     $('waves').replaceChildren()
-    $('detail').textContent = detailed ? '收起为四组' : '展开六轨'
+    $('detail').textContent = detailed ? '合并分组' : '展开分轨'
     $('detail').setAttribute('aria-pressed', detailed)
     $('player').classList.toggle('grouped', !detailed)
-    groups = (detailed ? lanes.map((_, i) => [i]) : grouped).map((indices, k) => {
-      const first = indices[0],
-        col = lanes[first][2]
-      const label = detailed ? current.labels?.[first] || lanes[first][1] : names[k]
-      const row = document.createElement('div')
-      row.className = 'channel'
-      row.style.setProperty('--col', col)
-      row.innerHTML = `<div><b>${label}</b><button aria-label="静音 ${label}">M</button><button aria-label="独听 ${label}">S</button></div><label><input type="range" aria-label="${label} 音量" min="-36" max="6" step=".5"><output></output></label>`
-      const buttons = row.querySelectorAll('button'),
-        slider = row.querySelector('input'),
-        output = row.querySelector('output')
-      if (current.separated && detailed && first === 1)
-        row.querySelector('b').title = '分离人声减去近干声，含混响和分离残留'
-      buttons.forEach(
-        (b, j) =>
-          (b.onclick = () => {
-            mode = 'mix'
-            const set = j ? solo : muted,
-              clear = indices.every((i) => set.has(i))
-            for (const i of indices) {
-              if (clear) set.delete(i)
-              else {
-                set.add(i)
-                ;(j ? muted : solo).delete(i)
+    groups = [...(detailed ? lanes.map((_, i) => [i]) : grouped), ...extras.map((_, i) => [i + 6])].map(
+      (indices, k) => {
+        const first = indices[0],
+          col = lanes[first]?.[2] || colors[first % 3]
+        const label = detailed || first >= 6 ? name(first) : names[k]
+        const row = document.createElement('div')
+        row.className = 'channel'
+        row.style.setProperty('--col', col)
+        row.innerHTML =
+          '<div><b></b><button>M</button><button>S</button></div><label><input type="range" min="-36" max="6" step=".5"><output></output></label>'
+        row.querySelector('b').textContent = label
+        row
+          .querySelectorAll('button')
+          .forEach((el, i) => el.setAttribute('aria-label', (i ? '独听 ' : '静音 ') + label))
+        row.querySelector('input').setAttribute('aria-label', label + ' 音量')
+        const buttons = row.querySelectorAll('button'),
+          slider = row.querySelector('input'),
+          output = row.querySelector('output')
+        if (current.separated && detailed && first === 1)
+          row.querySelector('b').title = '分离人声减去近干声，含混响和分离残留'
+        buttons.forEach(
+          (b, j) =>
+            (b.onclick = () => {
+              mode = 'mix'
+              const set = j ? solo : muted,
+                clear = indices.every((i) => set.has(i))
+              for (const i of indices) {
+                if (clear) set.delete(i)
+                else {
+                  set.add(i)
+                  if (!j) solo.delete(i)
+                }
               }
-            }
-            update()
-          }),
-      )
-      // Use the loudest member as the group fader reference. Preserve internal balance.
-      const high = () => Math.max(...indices.map((i) => levels[i]))
-      slider.oninput = () => {
-        const change = +slider.value - high()
-        for (const i of indices) levels[i] = +(levels[i] + change).toFixed(4)
-        update()
-      }
-      $('channels').append(row)
-      const canvas = document.createElement('canvas')
-      canvas.id = 'wave-' + ids[first]
-      $('waves').append(canvas)
-      return { indices, buttons, row, slider, output, canvas, col, high }
-    })
+              update()
+              if (!j) remember(label + (clear ? ' 恢复' : ' 静音'))
+            }),
+        )
+        // Use the loudest member as the group fader reference. Preserve internal balance.
+        const high = () => Math.max(...indices.map((i) => levels[i]))
+        slider.oninput = () => {
+          const change = +slider.value - high()
+          for (const i of indices) levels[i] = +(levels[i] + change).toFixed(4)
+          update()
+        }
+        slider.onchange = () => remember(label + ' 音量')
+        row.querySelector('b').onclick = () => {
+          bench.select(first)
+          bench.mixer()
+        }
+        $('channels').append(row)
+        const canvas = document.createElement('canvas')
+        canvas.id = 'wave-' + (ids[first] ?? first)
+        $('waves').append(canvas)
+        return { indices, buttons, row, slider, output, canvas, col, high }
+      },
+    )
     if (ready) {
       draw()
       update()
+      highlight()
     }
   }
   function draw(changed) {
@@ -186,15 +432,16 @@ export function createDeck(onChange, onEnd) {
         indices.map((i) => buffers[i]),
         canvas,
         col,
+        zoom,
       )
       row.classList.toggle(
         'edited',
-        indices.some((i) => edits.has(current.id + ids[i])),
+        indices.some((i) => buffers[i] !== originals[i]),
       )
     }
   }
   function update() {
-    nodes.forEach((node, i) => node.gain.setTargetAtTime(amp(i), ctx.currentTime, 0.008))
+    nodes.forEach((node, i) => node.set(amp(i), effects[i]))
     for (const { indices, canvas, buttons, slider, output, high } of groups) {
       const value = high()
       const low = Math.min(...indices.map((i) => levels[i]))
@@ -206,13 +453,15 @@ export function createDeck(onChange, onEnd) {
         indices.every((i) => db(i) === null),
       )
       buttons.forEach((b, j) => {
-        const count = indices.filter((i) => (j ? solo : muted).has(i)).length
+        const count =
+          mode !== 'mix' ? 0 : indices.filter((i) => (j ? solo.has(i) : muted.has(i) && !solo.has(i))).length
         b.setAttribute('aria-pressed', count === indices.length ? 'true' : count ? 'mixed' : 'false')
       })
     }
-    for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === mode)
+    for (const b of $('modes').children) b.setAttribute('aria-pressed', !solo.size && b.dataset.mode === mode)
   }
   function preset(next) {
+    solo.clear()
     mode = next
     update()
   }
@@ -220,7 +469,9 @@ export function createDeck(onChange, onEnd) {
     detailed = !detailed
     controls()
   }
-  function apply(recipe) {
+  function apply(recipe, initial = false) {
+    if (trial) throw Error('请先结束换声对比')
+    if (recipe?.version === 2) return bench.importEdit(recipe)
     if (
       !recipe ||
       recipe.project !== current.id ||
@@ -232,15 +483,20 @@ export function createDeck(onChange, onEnd) {
     const v = mixRecipe({ project: current.id, levels: JSON.stringify(recipe.db) }).db
     mode = 'mix'
     solo.clear()
-    muted.clear()
-    levels = ids.map((id, i) => {
+    ids.forEach((id, i) => {
       if (v[id] === null) muted.add(i)
-      return v[id] ?? 0
+      else muted.delete(i)
+      levels[i] = v[id] ?? (initial ? 0 : levels[i])
     })
+    if (!initial) remember('混音方案')
     update()
   }
-  function recipe(monitor = true) {
-    return { version: 1, project: current.id, db: Object.fromEntries(ids.map((id, i) => [id, db(i, monitor)])) }
+  function recipe(monitor = false) {
+    return {
+      version: 1,
+      project: current.id,
+      db: Object.fromEntries(ids.map((id, i) => [id, db(i, monitor)])),
+    }
   }
   function paint() {
     const t = now(),
@@ -250,6 +506,18 @@ export function createDeck(onChange, onEnd) {
     $('miniClock').textContent = clock(t)
     $('seek').value = $('miniTime').value = frac * 10000
     if (playing) meter()
+    if (current) {
+      const n = t / bar()
+      $('beatTime').textContent =
+        String(Math.min(count(), Math.floor(n) + 1)).padStart(2, '0') + ' · ' + (1 + Math.floor((n % 1) * 4))
+      const cue = lyrics.findLast((l) => l.time <= t)
+      $('cue').textContent = cue?.text || ''
+      const view = $('viewport')
+      if (playing && zoom > 1 && view.clientWidth) {
+        const px = frac * $('surface').clientWidth
+        if (px < view.scrollLeft || px > view.scrollLeft + view.clientWidth) view.scrollLeft = px - 16
+      }
+    }
     if (!$('player').hidden && analyser) {
       const canvas = $('spectrum'),
         g = canvas.getContext('2d')
@@ -285,6 +553,8 @@ export function createDeck(onChange, onEnd) {
     sources = []
     nodes = []
     playing = false
+    for (const g of groups) g.row.style.setProperty('--meter', '0%')
+    for (const id of ['leftLevel', 'rightLevel']) $(id).style.transform = 'scaleX(0)'
   }
   function pause() {
     autoStart = false
@@ -306,11 +576,9 @@ export function createDeck(onChange, onEnd) {
     const when = ctx.currentTime + 0.025
     started = when - position
     buffers.forEach((audio, i) => {
-      const node = ctx.createGain(),
-        source = ctx.createBufferSource()
-      node.gain.value = amp(i)
+      const source = ctx.createBufferSource()
       source.buffer = audio
-      source.connect(node).connect(mixBus)
+      const node = channel(ctx, source, mixBus, amp(i), effects[i], current.bpm, true)
       source.loop = loop
       source.loopStart = start
       source.loopEnd = end
@@ -335,7 +603,8 @@ export function createDeck(onChange, onEnd) {
     endTrial(false)
     autoStart = autoplay
     if (autoplay) ctx.resume()
-    if (current && ready) mixes.set(current.id, recipe(false))
+    drag = null
+    if (current && ready) sessions.set(current.id, { dir, cursor })
     const token = ++request
     abort?.abort()
     abort = new AbortController()
@@ -348,24 +617,28 @@ export function createDeck(onChange, onEnd) {
     loading = true
     duration = song.frames ? song.frames / 44100 : (16 * 240) / song.bpm
     position = duration * Math.min(1, Math.max(0, fraction))
-    const bars = song.bars || 16
+    dir = []
+    cursor = 0
+    extras = []
+    selected = 0
+    effects = ids.map(neutral)
+    levels = []
+    markers = song.separated ? {} : { 1: '前奏', 5: '主歌', 13: '尾奏' }
+    lyrics = []
+    zoom = 1
     $('modes').querySelector('[data-mode=dry]').textContent = song.separated ? '近干声' : '干声'
-    const ruler = $('ruler')
-    ruler.innerHTML = song.separated
-      ? [0, 1, 2, 3].map((i) => '<span>' + clock((duration * i) / 4) + '</span>').join('')
-      : '<span>01　前奏</span><span>05　主歌</span><span>13　尾奏</span>'
-    ruler.style.gridTemplateColumns = song.separated ? 'repeat(4,1fr)' : ''
-    $('surface').style.backgroundSize = song.separated ? 800 / bars + '% 100%, ' + 1600 / bars + '% 100%' : ''
+    grid()
     loop = false
     size = 0
     range()
     clearPeak()
     controls()
     $('label').src = asset(song.id, 'cover.webp')
-    $('meta').textContent = song.bpm + ' BPM　 /　' + (song.artist || song.key + '　 /　' + song.genre)
+    $('meta').textContent = [song.bpm + ' BPM', song.key, '4/4', song.artist || song.genre].join('  ·  ')
     $('duration').textContent = '/ ' + clock(duration)
     for (const c of $('waves').children) c.width = 1
-    apply(mixes.get(song.id) ?? mixRecipe({ project: song.id }))
+    apply(mixRecipe({ project: song.id }), true)
+    bench.sync()
     paint()
     onChange()
     let decoded = 0
@@ -385,17 +658,25 @@ export function createDeck(onChange, onEnd) {
       if (token !== request) return
       if (items.some((b) => Math.abs(b.duration - duration) > 0.1)) throw Error('length')
       originals = items
-      buffers = items.map((b, i) => edits.get(song.id + ids[i]) ?? b)
+      buffers = [...items]
       duration = Math.min(duration, ...items.map((b) => b.duration))
       range()
-      draw()
       loading = false
       ready = true
-      status(song.separated ? 'AI 分轨 · 近干声为去混响估计' : '六轨同步 · 点击波形定位')
+      if (sessions.has(song.id)) {
+        ;({ dir, cursor } = sessions.get(song.id))
+        restore(dir[cursor])
+      } else remember('原始工程')
+      controls()
+      grid()
+      bench.sync()
+      paint()
+      status((song.separated ? 'AI 分轨' : '工程分轨') + ' · 拖选小节')
       if (autoStart) play()
       else onChange()
     } catch (err) {
       if (token === request) {
+        console.error(err)
         abort.abort()
         loading = false
         autoStart = false
@@ -405,41 +686,32 @@ export function createDeck(onChange, onEnd) {
     }
   }
   async function replace(song, id, file, offset) {
-    endTrial()
     if (current !== song || !ready) throw Error('请等待当前工程载入完成。')
     const token = request,
-      i = ids.indexOf(id),
-      key = song.id + id
-    let result = originals[i]
-    if (file) {
-      const data = await ctx.decodeAudioData(await file.arrayBuffer())
-      const start = Math.round(((offset * 240) / song.bpm) * ctx.sampleRate)
-      const frames = Math.round(duration * ctx.sampleRate)
-      result = ctx.createBuffer(2, frames, ctx.sampleRate)
-      for (let c = 0; c < 2; c++)
-        result.copyToChannel(
-          data.getChannelData(Math.min(c, data.numberOfChannels - 1)).subarray(0, frames - start),
-          c,
-          start,
-        )
-    }
-    if (token !== request) throw Error('工程已改变，请重新选择。')
-    if (file) edits.set(key, result)
-    else edits.delete(key)
-    const resume = playing
-    pause()
-    buffers[i] = result
-    draw(i)
-    mode = 'mix'
-    if (id === 'dry') {
-      if (file) muted.add(1)
-      else muted.delete(1)
-    }
-    muted.delete(i)
-    solo.clear()
-    update()
-    status((song.labels?.[i] || lanes[i][1]) + (file ? '已替换 · 本页试听' : '已恢复'))
-    if (resume) play()
+      i = ids.indexOf(id)
+    const audio = file ? await ctx.decodeAudioData(await file.arrayBuffer()) : null
+    if (token !== request) throw Error('歌曲已切换')
+    revise(
+      () => {
+        if (audio) {
+          const from = offset < 0 ? chosen()[0] : offset * bar()
+          const original =
+            offset < 0
+              ? buffers[i]
+              : ctx.createBuffer(2, Math.round(duration * ctx.sampleRate), ctx.sampleRate)
+          insert(
+            splice(ctx, original, from, offset < 0 ? chosen()[1] : duration, 'replace', audio),
+            name(i),
+            i,
+          )
+        } else buffers[i] = originals[i]
+        if (id === 'dry' && offset >= 0) {
+          if (file) muted.add(1)
+          else muted.delete(1)
+        }
+      },
+      name(i) + (file ? ' 替换' : ' 恢复'),
+    )
   }
   // Send only the chosen vocal region. A/B changes the live buffers, never the source files.
   let trial
@@ -447,6 +719,8 @@ export function createDeck(onChange, onEnd) {
     if (!ready) throw Error('请等分轨载入完成')
     endTrial()
     const bar = 240 / current.bpm
+    if (loop && size && (size * bar > 90 || size * bar < 3))
+      throw Error('换声需要 3 至 90 秒的选区，请调整小节数')
     const count = loop && size ? size : 4
     const from = loop && size ? start : Math.min((current.bars || 16) - count, Math.floor(now() / bar)) * bar
     const offset = Math.round(from * ctx.sampleRate)
@@ -489,7 +763,9 @@ export function createDeck(onChange, onEnd) {
     const old = trial
     switchTrial(false)
     trial = undefined
+    bench.sync()
     $('takeBar').hidden = true
+    $('channels').inert = false
     solo = old.solo
     muted = old.muted
     mode = old.mode
@@ -516,6 +792,7 @@ export function createDeck(onChange, onEnd) {
     })
     pause()
     trial = { source: buffers.slice(0, 2), variant, loop, size, solo, muted, mode }
+    bench.sync()
     mode = 'mix'
     solo = new Set()
     muted = new Set(muted)
@@ -524,6 +801,7 @@ export function createDeck(onChange, onEnd) {
     setLoop(true, clip.count)
     $('takeTitle').textContent = clip.label
     $('takeBar').hidden = false
+    $('channels').inert = true
     switchTrial(true)
     update()
     play()
@@ -531,60 +809,101 @@ export function createDeck(onChange, onEnd) {
   $('takeA').onclick = () => switchTrial(false)
   $('takeB').onclick = () => switchTrial(true)
   $('takeEnd').onclick = () => endTrial()
-  function exportWav() {
-    if (!ready) return
-    const n = Math.floor(duration * ctx.sampleRate),
-      data = new ArrayBuffer(44 + n * 4),
-      v = new DataView(data)
-    const str = (i, s) => [...s].forEach((c, j) => v.setUint8(i + j, c.charCodeAt(0)))
-    const int = (i, x) => v.setUint32(i, x, true),
-      short = (i, x) => v.setInt16(i, x, true)
-    str(0, 'RIFF')
-    int(4, 36 + n * 4)
-    str(8, 'WAVEfmt ')
-    int(16, 16)
-    short(20, 1)
-    short(22, 2)
-    int(24, ctx.sampleRate)
-    int(28, ctx.sampleRate * 4)
-    short(32, 4)
-    short(34, 16)
-    str(36, 'data')
-    int(40, n * 4)
-    const pcm = new Float32Array(n * 2)
-    buffers.forEach((b, i) => {
-      const a = amp(i)
-      if (!a) return
-      for (let c = 0; c < 2; c++) {
-        const samples = b.getChannelData(Math.min(c, b.numberOfChannels - 1))
-        for (let k = 0; k < n; k++) pcm[2 * k + c] += a * samples[k]
-      }
-    })
-    let peak = 0
-    for (const x of pcm) peak = Math.max(peak, Math.abs(x))
-    if (!peak) {
-      status('当前所有轨道都已静音')
-      return
-    }
-    const scale = 32767 * Math.min(1, 0.98 / peak)
-    for (let i = 0; i < pcm.length; i++) short(44 + 2 * i, Math.round(pcm[i] * scale))
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }))
-    link.download = current.id + '-mix.wav'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 5000)
-    status('已导出当前分轨混音 · 监听音量不影响文件')
-  }
   $('master').oninput = (e) => {
     main.gain.setTargetAtTime(+e.target.value / 100, ctx.currentTime, 0.01)
     $('volume').textContent = e.target.value + '%'
+  }
+  function highlight() {
+    for (const g of groups) g.row.classList.toggle('focusTrack', g.indices.includes(selected))
+  }
+  function grid() {
+    $('surface').style.width = zoom * 100 + '%'
+    const total = count(),
+      unit = (bar() / duration) * 100
+    $('surface').style.backgroundSize = unit + '% 100%, ' + unit * 4 + '% 100%'
+    const ruler = $('ruler')
+    ruler.replaceChildren()
+    const space = Math.max(150, ($('viewport').clientWidth || 800) * zoom)
+    let step = 1
+    while ((step * space) / total < 55) step *= 2
+    const visible = Object.keys(markers).map(Number)
+    for (let i = 1; i <= total; i++) {
+      const marker = markers[i]
+      if (!marker && ((i - 1) % step !== 0 || visible.some((n) => (Math.abs(n - i) * space) / total < 60)))
+        continue
+      const el = document.createElement('span')
+      el.style.left = (i - 1) * unit + '%'
+      el.textContent = String(i).padStart(2, '0') + (marker ? '  ' + marker : '')
+      if (marker) el.className = 'marker'
+      ruler.append(el)
+    }
+    $('zoomIn').disabled = zoom >= 16
+    $('zoomOut').disabled = zoom <= 1
+  }
+  new ResizeObserver(() => {
+    if (current) grid()
+  }).observe($('viewport'))
+  function setRegion(first, last) {
+    if (!ready) return
+    const resume = playing
+    halt()
+    position = (first - 1) * bar()
+    loop = true
+    size = last - first + 1
+    range()
+    if (resume) play()
+    else paint()
+  }
+  let drag
+  const atPointer = (e) => {
+    const r = $('surface').getBoundingClientRect()
+    return Math.max(0, Math.min(0.999999, (e.clientX - r.left) / r.width))
+  }
+  function span(a, b) {
+    return [
+      Math.min(count(), Math.floor((Math.min(a, b) * duration) / bar()) + 1),
+      Math.max(1, Math.min(count(), Math.ceil((Math.max(a, b) * duration) / bar()))),
+    ]
+  }
+  const surface = $('surface')
+  surface.onpointerdown = (e) => {
+    if (!ready || e.button !== 0) return
+    e.preventDefault()
+    const r = $('waves').getBoundingClientRect()
+    const group = groups[Math.floor(((e.clientY - r.top) * groups.length) / r.height)]
+    if (group) {
+      selected = group.indices[0]
+      highlight()
+    }
+    surface.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, a: atPointer(e) }
+  }
+  surface.onpointermove = (e) => {
+    if (!drag || Math.abs(e.clientX - drag.x) < 5) return
+    const [first, last] = span(drag.a, atPointer(e))
+    drag.moved = true
+    $('region').hidden = false
+    $('region').style.left = (((first - 1) * bar()) / duration) * 100 + '%'
+    $('region').style.width = (((last - first + 1) * bar()) / duration) * 100 + '%'
+    $('barInfo').textContent = '第 ' + first + '–' + last + ' 小节'
+  }
+  surface.onpointerup = (e) => {
+    if (!drag) return
+    const x = atPointer(e)
+    if (drag.moved) setRegion(...span(drag.a, x))
+    else seek(x)
+    drag = null
+  }
+  surface.onpointercancel = () => {
+    drag = null
+    if (current) range()
   }
   function range() {
     const bar = 240 / current.bpm,
       total = current.bars || 16
     const first = Math.max(0, Math.min(total - size, Math.floor(position / bar + 1e-8)))
     start = size ? first * bar : 0
-    end = size ? Math.min(duration, (first + size) * bar) : duration
+    end = size && first + size < total ? Math.min(duration, (first + size) * bar) : duration
     const region = $('region')
     region.hidden = !loop || !size
     region.style.left = (start / duration) * 100 + '%'
@@ -601,9 +920,9 @@ export function createDeck(onChange, onEnd) {
     position = now()
     halt()
     loop = enabled
-    size = length
+    size = Math.min(count(), length)
     range()
-    if (loop && position >= end) position = start
+    if (loop && (position < start || position >= end)) position = start
     if (resume) play()
     else paint()
   }
@@ -614,13 +933,19 @@ export function createDeck(onChange, onEnd) {
     b.onclick = () => setLoop(true, +b.dataset.size)
   }
   $('reset').onclick = () => {
-    apply(mixRecipe({ project: current.id }))
-    if (edits.has(current.id + 'dry') && !edits.has(current.id + 'fx')) {
+    if (!ready || trial) return
+    effects = buffers.map(neutral)
+    levels = buffers.map(() => 0)
+    muted.clear()
+    apply(mixRecipe({ project: current.id }), true)
+    if (buffers[0] !== originals[0] && buffers[1] === originals[1]) {
+      muted.delete(0)
       muted.add(1)
-      update()
     }
+    update()
+    remember('复位混音')
   }
-  $('export').onclick = exportWav
+
   for (const b of $('modes').children) b.onclick = () => preset(b.dataset.mode)
   for (const id of ['seek', 'miniTime']) $(id).oninput = (e) => seek(+e.target.value / 10000)
   return {
@@ -632,6 +957,9 @@ export function createDeck(onChange, onEnd) {
     apply,
     recipe,
     replace,
+    get selection() {
+      return loop && size
+    },
     capture,
     compare,
     endTrial,

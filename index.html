@@ -7,8 +7,8 @@
     <title>音乐共创 · Music Atlas</title>
     <link rel="icon" href="data:," />
     <link rel="alternate" href="./llms.txt" type="text/plain" />
-    <link rel="stylesheet" href="./studio.css" />
-    <script type="module" src="./studio.js?v=3"></script>
+    <link rel="stylesheet" href="./studio.css?v=4" />
+    <script type="module" src="./studio.js?v=4"></script>
   </head>
   <body>
     <header>
@@ -53,7 +53,7 @@
         <div class="line">
           <h1>AI 播放器</h1>
           <div class="deckops">
-            <button id="replace">换轨</button><button id="recipe">混音方案</button
+            <button id="versions">历史</button><button id="saveProject">保存</button
             ><button id="export">导出 WAV ↓</button>
           </div>
         </div>
@@ -88,8 +88,14 @@
               </div>
             </div>
             <div class="meterBox">
-              <div class="clock"><strong id="at">00:00.0</strong><span id="duration"></span></div>
-              <canvas id="spectrum" aria-label="实时频谱"></canvas>
+              <div class="clock">
+                <span id="beatTime" title="小节 · 拍"></span><strong id="at">00:00.0</strong
+                ><span id="duration"></span>
+              </div>
+              <canvas id="spectrum" width="576" height="100" aria-label="实时频谱"></canvas>
+              <div class="stereo" aria-label="左右声道峰值">
+                <i id="leftLevel"></i><i id="rightLevel"></i>
+              </div>
               <label
                 >监听 <input type="range" min="0" max="100" value="84" id="master" /><output id="volume"
                   >84%</output
@@ -116,25 +122,51 @@
               ><button id="takeEnd">结束对比</button>
             </div>
           </div>
+          <div class="tools">
+            <button id="addTrack">＋ 加轨</button><button id="record"><i></i> 录音</button
+            ><button id="beat">Beat</button> <button id="editClip">编辑</button
+            ><button id="mixer">混音器</button><button id="mastering">母带</button> <span></span
+            ><button id="undo" aria-label="撤销">↶</button><button id="redo" aria-label="重做">↷</button
+            ><button id="compareMix" title="与上一版本对比">A/B</button>
+          </div>
           <div class="timeline">
             <div class="labels">
-              <div class="legend">M 静音　 S 独听</div>
+              <div class="legend">
+                <span>M 静音　S 独听</span><button id="zoomOut" aria-label="缩小时间轴">−</button
+                ><button id="zoomIn" aria-label="放大时间轴">＋</button>
+              </div>
               <div id="channels"></div>
             </div>
-            <div id="surface">
-              <div id="ruler"><span>01　前奏</span><span>05　主歌</span><span>13　尾奏</span></div>
-              <div id="waves"></div>
-              <div id="region" hidden></div>
-              <div id="needle"></div>
-              <input id="seek" type="range" aria-label="定位播放时间" min="0" max="10000" value="0" />
+            <div id="viewport">
+              <div id="surface">
+                <div id="ruler"><span>01　前奏</span><span>05　主歌</span><span>13　尾奏</span></div>
+                <div id="waves"></div>
+                <div id="region" hidden></div>
+                <div id="needle"></div>
+                <input id="seek" type="range" aria-label="定位播放时间" min="0" max="10000" value="0" />
+              </div>
             </div>
           </div>
+          <button id="cue" title="查看时间歌词"></button>
           <div class="deckfoot">
             <span id="status" role="status">准备音轨</span
             ><button id="peak" title="监听前的混音采样峰值，点按清零">峰值 — dBFS</button
             ><span id="barInfo">16 BARS　/　4/4　/　STEREO</span>
           </div>
         </div>
+        <form id="command">
+          <span aria-hidden="true">✦</span>
+          <input
+            autocomplete="off"
+            id="intent"
+            maxlength="400"
+            placeholder="告诉 Agent 怎么改，比如「鼓组降低 2 dB」"
+            aria-label="音乐指令"
+          />
+          <button type="button" id="recipe">导入方案</button>
+          <button aria-label="处理音乐指令">↑</button>
+        </form>
+        <button hidden id="replace"></button>
       </section>
     </main>
     <div id="mini" hidden>

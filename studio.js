@@ -1,6 +1,6 @@
 import { createVoices } from './voices.js'
-import { playerSongs as library, scenarios, lanes } from './music-advisor.mjs?v=3'
-import { asset, createDeck, wave, clock } from './deck.js?v=3'
+import { playerSongs as library, scenarios, lanes } from './music-advisor.mjs?v=4'
+import { asset, createDeck, wave, clock } from './deck.js?v=4'
 
 const $ = (id) => document.getElementById(id)
 const params = new URLSearchParams(location.search)
@@ -21,7 +21,7 @@ const find = (id) => songs.find((s) => s.id === id)
 let featured = demos[0],
   mini = false,
   timer
-const deck = createDeck(refresh, refresh)
+const deck = createDeck(refresh, refresh, { show, notify, copy })
 function notify(msg) {
   clearTimeout(timer)
   $('toast').textContent = msg
@@ -38,7 +38,7 @@ $('sheet').onclick = (e) => {
 }
 function setup() {
   show(`<span class="label">MUSIC ATLAS　/　MCP</span><h2>连接你的 Agent</h2>
- <p>让助手找工具、单独编鼓，或给播放器写一版混音。</p>
+ <p>让助手找工具、单独编鼓，或用 make_player_edit 为选区生成编辑方案。</p>
  <a class="dark" href="${window.musicMcp || './music-advisor.mjs'}" download="music-advisor.mjs">下载音乐 MCP ↓</a>
  <p>在 MCP 客户端中添加本地 stdio 服务，使用 Node.js 22+。把示例路径换成文件实际位置。</p>
  <pre>{ "command": "node",
@@ -367,8 +367,8 @@ document.addEventListener('click', async (e) => {
   }
 })
 $('recipe').onclick = () => {
-  show(`<span class="label">MIX　/　${deck.song.id}</span><h2>混音方案</h2>
- <p>复制当前音量给 Agent，或粘贴它返回的新方案。数值为分贝，null 表示静音。</p>
+  show(`<span class="label">MIX　/　${deck.song.id}</span><h2>导入混音方案</h2>
+ <p>可粘贴 Agent 返回的选区编辑或六轨混音方案。下方是当前六轨音量。</p>
  <textarea id="json" rows="7" aria-label="混音 JSON"></textarea><p id="err" role="alert"></p>
  <div class="heroBtns"><button class="dark" id="apply">应用方案</button><button class="thin" id="copy">复制方案</button></div>`)
   $('json').value = JSON.stringify(deck.recipe(), null, 2)
@@ -376,8 +376,8 @@ $('recipe').onclick = () => {
     try {
       deck.apply(JSON.parse($('json').value))
       $('sheet').close()
-    } catch {
-      $('err').textContent = '请核对项目和六条音轨，音量范围为 −36 到 +6 dB。'
+    } catch (e) {
+      $('err').textContent = e.message
     }
   }
   $('copy').onclick = () => copy($('json').value)
@@ -385,11 +385,11 @@ $('recipe').onclick = () => {
 $('replace').onclick = () => {
   const s = deck.song
   show(`<span class="label">STEMS　/　${s.id}</span><h2>替换单条音轨</h2>
- <p>选择从第 1 小节开始的音频，或从第 5 小节开始。只在当前页面试听，导出 WAV 可保存结果。</p>
+ <p>音频在本机处理。局部替换会保留选区外的内容，短音频尾部补静音。</p>
  <div class="importer"><select id="lane" aria-label="替换轨道">${lanes.map(([id, name], i) => '<option value="' + id + '">' + (s.labels?.[i] || name) + '</option>').join('')}</select>
- <select id="offset" aria-label="音频起点"><option value="0">从第 1 小节开始</option><option value="4">从第 5 小节开始</option></select>
+ <select id="offset" aria-label="音频起点">${deck.selection ? '<option value="-1">仅替换选区</option>' : ''}${Array.from({ length: s.bars || 16 }, (_, i) => '<option value="' + i + '">整轨替换 · 从第 ' + (i + 1) + ' 小节开始</option>').join('')}</select>
  <input type="file" id="file" accept="audio/*" aria-label="本地音频">
- <span>超出 ${s.bars || 16} 小节的部分只在试听与导出时截断。替换干声会自动静音原${s.separated ? '去混响残差' : '人声效果'}。</span>
+ <span>超出 ${s.bars || 16} 小节的部分只在试听与导出时截断。整轨替换干声会静音原${s.separated ? '去混响残差' : '人声效果'}。</span>
  </div><p id="err" role="alert"></p>
  <div class="heroBtns"><button id="swapFile" class="dark">替换试听</button><button class="thin" id="original">恢复原轨</button></div>`)
   async function replace(file) {
@@ -411,6 +411,7 @@ $('replace').onclick = () => {
 const voiceUI = createVoices({ deck, show, notify, icon, copy })
 function route() {
   closeSongs()
+  if ($('sheet').open) $('sheet').close()
   let page = location.hash.slice(1)
   if (!routes.includes(page)) page = 'tasks'
   voiceUI.leave(page)
