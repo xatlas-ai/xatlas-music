@@ -13,10 +13,10 @@ export function verifyInstallation(base=import.meta.url){
   const {files,signature}=JSON.parse(read('advisor-integrity.json'));
   const message=Buffer.from('music-atlas-advisor-files/v1\n'+JSON.stringify(files));
   if(!verify(null,message,key,Buffer.from(signature,'base64')))throw Error();
-  for(const name of ["music-advisor.mjs", "advisor-integrity.mjs", "advisor-integrity.json", "advisor-session.mjs", "atlas-protect.exe", "LICENSE-Ascend-Atlas.txt", "package.json"]){
+  for(const name of ["atlas-http.cjs", "LICENSE-undici.txt", "music-advisor.mjs", "advisor-integrity.mjs", "advisor-integrity.json", "advisor-session.mjs", "atlas-protect.exe", "LICENSE-Ascend-Atlas.txt", "package.json"]){
    if(name==='advisor-integrity.json')continue;
    if(createHash('sha256').update(read(name)).digest('hex')!==files[name])throw Error();
   }
-  return '2.19.0';
+  return '2.19.1';
  }catch{throw Error('AA_INTEGRITY_FAILED: Reinstall a signed music Atlas package.')}
 }

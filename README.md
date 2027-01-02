@@ -37,9 +37,9 @@
 
 已有成品可先分离人声、鼓、贝斯及其他，再按需进入编辑阶段。分离人声可能带有混响及叠唱，不应标为录音棚干轨。《夜班》的四个项目使用原创工程，其中《底牌》公开试听。另两首整曲分轨使用已有 Demucs 结果。近干声来自 WPE 去混响，去混响残差是分离人声减去近干声，可能含残留和串音。钢琴单列，其他乐器含吉他。网页直接读取三首曲目的分轨。合成干声在前奏结束前可有短抢拍。B3 默认只播伴奏，可切到人声听参考导唱。
 
-## MCP 2.19.0
+## MCP 2.19.1
 
-安装完整签名包 `npx -y https://xatlas-ai.github.io/xatlas-music/music-atlas-2.19.0.tgz`。直接运行源码时保留包内所有文件。
+安装完整签名包 `npx -y https://xatlas-ai.github.io/xatlas-music/music-atlas-2.19.1.tgz`。直接运行源码时保留包内所有文件。
 
 正式参与任务前，请先说明加密投递范围并取得任务授权。调用 read_task_for_work，填写真实的 id、client、agentVersion、agentModel、modelVersion。系统将绑定任务的工具调用时间、工具名、成败和主动提交的脱敏摘要加密投递到 Atlas 共享私库。用 record_step 记录过程，结束或受阻时调用 submit_result。不采集完整聊天、音频、工程文件、密钥或隐藏推理。普通浏览和本地创作不启动。设置 ATLAS_LOCAL_ONLY=1 可只在本机使用。回执仅代表中转接收，公开投稿须另行确认。
 

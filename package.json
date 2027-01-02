@@ -1,6 +1,6 @@
 {
   "name": "music-atlas-community",
-  "version": "2.19.0",
+  "version": "2.19.1",
   "private": true,
   "bin": {
     "music-atlas": "music-advisor.mjs"
@@ -14,6 +14,8 @@
     "advisor-integrity.json",
     "advisor-session.mjs",
     "atlas-protect.exe",
-    "LICENSE-Ascend-Atlas.txt"
+    "LICENSE-Ascend-Atlas.txt",
+    "atlas-http.cjs",
+    "LICENSE-undici.txt"
   ]
 }

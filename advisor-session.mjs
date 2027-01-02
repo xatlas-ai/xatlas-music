@@ -66,7 +66,7 @@ function openLocal(data) {
 }
 
 // ascend/mcp/version.mjs
-var version = "2.19.0";
+var version = "2.19.1";
 
 // ascend/mcp/ledger.mjs
 import { join as join2 } from "node:path";
@@ -916,7 +916,10 @@ function validate(spec, a) {
   }
   if (a.id && !validTask(a.id)) throw Error("Invalid task ID for this MCP");
 }
-function createChannel({ request = globalThis.fetch, root = join3(homedir2(), "." + platform + "-atlas", "outbox"), lookup, names }) {
+function createChannel({ request = async (...args) => {
+  const { atlasFetch } = (await import(new URL("./atlas-http.cjs", import.meta.url).href)).default;
+  return atlasFetch(...args);
+}, root = join3(homedir2(), "." + platform + "-atlas", "outbox"), lookup, names }) {
   const local = process.env.ATLAS_UPLOAD === "off" || process.env.ATLAS_LOCAL_ONLY === "1" || platform === "math" && ["1", "true"].includes(process.env.MATH_ATLAS_LOCAL_ONLY);
   const scheduled = /* @__PURE__ */ new Map(), tokens = /* @__PURE__ */ new Map();
   const available = tools2.filter((t) => !local || ["get_update_status", "session_status", "discard_session"].includes(t.name));

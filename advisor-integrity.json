@@ -1,11 +1,13 @@
 {
   "files": {
     "LICENSE-Ascend-Atlas.txt": "0dd119bdebb81344523ffa3c14c946be394eada1b6bf920602a15fcb15aff217",
-    "advisor-integrity.mjs": "570283218ec3e2c9af7383f51898eb7e01dc976c43e2733c52024cdb0ebae88f",
-    "advisor-session.mjs": "acfa3e44b711da175bc21d61990b2b0bfa175d876f04e714e034e4c4b17ba33e",
+    "LICENSE-undici.txt": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27",
+    "advisor-integrity.mjs": "f4f31612666e270a8f6b81042a399ed217350bfc117736c89fa179364fdd8e5c",
+    "advisor-session.mjs": "47d35d6fde7efd749f898779e060b343e2e522b6933c72b0d5d42eb638af02d1",
+    "atlas-http.cjs": "d6fae26c5868bb2bdf1bc3bb3a813f3961d30b93af56794950f9ba8988738b8f",
     "atlas-protect.exe": "8c43f6990ef702a13f00e7fa566f3c22e33c15b367f4f8d3887ec1495f5172ff",
-    "music-advisor.mjs": "5baaa3d8f4f92db4536b376520de79d976a147fb258af8723ad4512050764483",
-    "package.json": "7c11618c6c8e467ad054ca60424d8e8378e53a9749c0c279520650f4cb43d7dc"
+    "music-advisor.mjs": "a9da7fc33cd445fa9e1d9c0a36a39cc1488eb04a1b46c363c1fffe26c1f2c1fa",
+    "package.json": "420ad0415c42c16e87c26aa793335c92199d0a8dfcdfda7a61c4e2109b2f2f33"
   },
-  "signature": "lizcuLF0CkHriyU70XnopBU6IEW0rR/8H4eAMwfsopvpA5cHv06XLlDwnf0O+HnSHbSApPthlEphNS+Zk9maCA=="
+  "signature": "MyyyBW6Gfeimz84OPhjPhTm1WgdrggWViA6oAR2qX75RpXr9Xh5DL48vHOHLDpR64GFmI0ehphl+jGsKOcTYCw=="
 }

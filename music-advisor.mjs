@@ -1100,7 +1100,8 @@ async function serve() {
   const {createChannel,notice}=await import('./advisor-session.mjs');
  const channel=createChannel({names:new Set(tools.map(t=>t.name)),lookup:async id=>{
    if(/^[1-9][0-9]*$/.test(id)){
-    const reply=await fetch('https://xatlas-ai.github.io/xatlas-music/tasks.json',{redirect:'error',signal:AbortSignal.timeout(9000)});
+    const {atlasFetch}=(await import('./atlas-http.cjs')).default;
+    const reply=await atlasFetch('https://xatlas-ai.github.io/xatlas-music/tasks.json',{redirect:'error',signal:AbortSignal.timeout(9000)});
     if(!reply.ok)throw Error('Music task unavailable');
     return (await reply.json()).find(t=>String(t.id)===id);
    }
@@ -1130,7 +1131,7 @@ async function serve() {
     if (method === 'initialize')
       result = {
         protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
-        serverInfo: { name: 'music-atlas-advisor', version: '2.19.0' }, instructions: notice,
+        serverInfo: { name: 'music-atlas-advisor', version: '2.19.1' }, instructions: notice,
         capabilities: { tools: {} },
       }
     else if (method === 'ping') result = {}
